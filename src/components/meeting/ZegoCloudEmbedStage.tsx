@@ -38,8 +38,6 @@ export function ZegoCloudEmbedStage({
   const [soundLevels, setSoundLevels] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
-  const [micOn, setMicOn] = useState(true);
-  const [cameraOn, setCameraOn] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -98,21 +96,13 @@ export function ZegoCloudEmbedStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [credential, meeting.id, userId, displayName, isHost]);
 
-  const toggleMic = () => {
-    // engine ยังไม่ mount เสร็จ (sessionRef.current เป็น null) — ห้ามอัปเดตไอคอนเฉยๆ ไม่งั้น UI
-    // จะโชว์ "ปิดไมค์" ทั้งที่ engine เพิ่งมา mount แล้วเริ่มแบบเปิดไมค์เสมอ (desync)
-    if (!sessionRef.current?.setMicEnabled) return;
-    const next = !micOn;
-    if (!sessionRef.current.setMicEnabled(next)) return;
-    setMicOn(next);
-  };
+  // สถานะปุ่มอ่านจากช่องของเราเองที่ engine ส่งมา ไม่เก็บ state ซ้ำ — ไม่มีช่อง = ไม่มีเสียง/ภาพส่งออก
+  const localTile = tiles.find((t) => t.isLocal);
+  const micOn = localTile?.micOn ?? false;
+  const cameraOn = localTile?.cameraOn ?? false;
 
-  const toggleCamera = () => {
-    if (!sessionRef.current?.setCameraEnabled) return;
-    const next = !cameraOn;
-    if (!sessionRef.current.setCameraEnabled(next)) return;
-    setCameraOn(next);
-  };
+  const toggleMic = () => sessionRef.current?.setMicEnabled?.(!micOn);
+  const toggleCamera = () => sessionRef.current?.setCameraEnabled?.(!cameraOn);
 
   const live = Boolean(credential) && tiles.length > 0;
 
@@ -146,8 +136,8 @@ export function ZegoCloudEmbedStage({
 
       {/* แถบแจ้งปัญหา — ไม่มี credential หรือ engine พัง */}
       {(error || (!credential && credentialError)) && (
-        <div className="px-4 py-2 bg-warning/15 border-b border-warning/30 text-caption text-warning/70 flex items-start gap-2 shrink-0">
-          <span className="material-symbols-outlined text-sm mt-px">warning</span>
+        <div role="alert" className="px-4 py-2 bg-warning/15 border-b border-warning/30 text-caption text-white/90 flex items-start gap-2 shrink-0">
+          <span className="material-symbols-outlined text-sm mt-px" aria-hidden="true">warning</span>
           <span>{error ?? credentialError}</span>
         </div>
       )}

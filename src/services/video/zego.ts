@@ -36,13 +36,14 @@ function describeMediaError(error: unknown): string {
       ? String((error as { msg: unknown }).msg)
       : String(error);
 
-  if (name === "NotAllowedError" || /permission|denied/i.test(msg)) {
+  // SDK ห่อ error ของเบราว์เซอร์เป็น { code, msg: "NotAllowedError: ..." } ไม่มี name ให้เช็ค — ต้องดูจาก msg ด้วย
+  if (name === "NotAllowedError" || /NotAllowed|permission|denied/i.test(msg)) {
     return "เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์/กล้อง — กดไอคอนกุญแจข้าง URL แล้วอนุญาต จากนั้นรีเฟรชหน้า";
   }
   if (name === "NotFoundError" || /not\s*found|no device/i.test(msg)) {
     return "ไม่พบไมค์หรือกล้องในเครื่องนี้";
   }
-  if (name === "NotReadableError" || /in use|busy/i.test(msg)) {
+  if (name === "NotReadableError" || /NotReadable|in use|busy/i.test(msg)) {
     return "ไมค์/กล้องถูกโปรแกรมอื่นใช้อยู่ — ปิดโปรแกรมนั้นแล้วลองใหม่";
   }
   return msg || "เชื่อมต่อห้องประชุมไม่สำเร็จ";
@@ -70,9 +71,12 @@ export const zegoEngine: EmbeddedEngine = {
 
     const tiles = new Map<string, VideoTile>();
     const emitTiles = () => onTilesCb?.([...tiles.values()]);
+    // error ระหว่าง mount เกิดก่อนหน้าจอจะเรียก onError ได้ — เก็บไว้ส่งตอนลงทะเบียน ไม่งั้นหายเงียบ
+    let pendingError: string | null = null;
     const emitError = (message: string) => {
       console.warn("[zegoEngine]", message);
-      onErrorCb?.(message);
+      if (onErrorCb) onErrorCb(message);
+      else pendingError = message;
     };
 
     try {
@@ -106,6 +110,7 @@ export const zegoEngine: EmbeddedEngine = {
       // ห้ามให้ทั้งห้อง mount ล้มเหลวแค่เพราะสิทธิ์กล้อง/ไมค์ถูกปฏิเสธหรือเครื่องไม่มีอุปกรณ์เลย
       let localStream: MediaStream | null = null;
       let hasCamera = true;
+      let viewOnlyReason = "";
       try {
         localStream = await zg.createStream({ camera: { video: true, audio: true } });
       } catch (cameraError) {
@@ -115,7 +120,8 @@ export const zegoEngine: EmbeddedEngine = {
           localStream = await zg.createStream({ camera: { video: false, audio: true } });
         } catch (micError) {
           console.warn("[zegoEngine] ไมค์ก็ใช้ไม่ได้ — join ห้องแบบดู/ฟังอย่างเดียว:", micError);
-          emitError(`ไม่สามารถใช้กล้อง/ไมค์ได้ (${describeMediaError(micError)}) — เข้าประชุมแบบดู/ฟังอย่างเดียว`);
+          viewOnlyReason = `ไม่สามารถใช้กล้อง/ไมค์ได้ (${describeMediaError(micError)}) — เข้าประชุมแบบดู/ฟังอย่างเดียว`;
+          emitError(viewOnlyReason);
         }
       }
 
@@ -261,10 +267,12 @@ export const zegoEngine: EmbeddedEngine = {
         },
         onError(cb) {
           onErrorCb = cb;
+          if (pendingError) cb(pendingError);
+          pendingError = null;
         },
         setMicEnabled(on) {
           if (!localStream) {
-            emitError("เครื่องนี้ไม่มีไมค์ที่ใช้ได้ — เข้าประชุมแบบดู/ฟังอย่างเดียว");
+            emitError(viewOnlyReason);
             return false;
           }
           // mutePublishStreamAudio ของ SDK คืน void ไม่ใช่ boolean — เช็ค !ok แบบเดิมจะเป็น false
@@ -284,7 +292,7 @@ export const zegoEngine: EmbeddedEngine = {
         },
         setCameraEnabled(on) {
           if (!localStream || !hasCamera) {
-            emitError("เครื่องนี้ไม่มีกล้องที่ใช้ได้ — เข้าประชุมด้วยเสียงอย่างเดียว");
+            emitError(viewOnlyReason || "เครื่องนี้ไม่มีกล้องที่ใช้ได้ — เข้าประชุมด้วยเสียงอย่างเดียว");
             return false;
           }
           try {
