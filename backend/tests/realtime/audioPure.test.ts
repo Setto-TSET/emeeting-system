@@ -1,4 +1,8 @@
 import { parseAudioFrame, stripOverlap } from '../../src/realtime/audio';
+import { close } from '../../src/database/connection';
+
+// โมดูลข้างบนโหลด pool มาด้วย ไม่ปิดแล้ว jest ไม่ยอมจบ
+afterAll(close);
 
 function frame(startMs: number, samples: number[]): Buffer {
   const header = Buffer.alloc(4);

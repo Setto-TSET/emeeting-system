@@ -1,4 +1,8 @@
 import { errorHandler } from '../../src/middleware';
+import { close } from '../../src/database/connection';
+
+// โมดูลข้างบนโหลด pool มาด้วย ไม่ปิดแล้ว jest ไม่ยอมจบ
+afterAll(close);
 
 function run(err: unknown) {
   const res: any = { statusCode: 0, body: undefined };
