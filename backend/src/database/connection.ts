@@ -12,17 +12,25 @@ dotenv.config();
 // โดยไม่มี error ออกมาเลย — บน host จริงแปลว่า process เงียบจนคน debug ไม่ได้
 const CONNECT_TIMEOUT_MS = 15_000;
 
+// TiDB Cloud ตัดการเชื่อมต่อที่ว่างเกิน 340 วินาทีเงียบ ๆ คำขอถัดไปที่หยิบเส้นนั้นมาใช้จะได้ ECONNRESET
+// จึงปิดเส้นที่ว่างเกิน 60 วินาทีเอง — mysql2 จะเริ่มเก็บกวาดก็ต่อเมื่อ maxIdle น้อยกว่า connectionLimit
+const POOL_OPTIONS = {
+  connectTimeout: CONNECT_TIMEOUT_MS,
+  connectionLimit: 10,
+  maxIdle: 9,
+  idleTimeout: 60_000,
+};
+
 const pool = process.env.DATABASE_URL
-  ? mysql.createPool({ uri: process.env.DATABASE_URL, connectTimeout: CONNECT_TIMEOUT_MS })
+  ? mysql.createPool({ ...POOL_OPTIONS, uri: process.env.DATABASE_URL })
   : mysql.createPool({
-      connectTimeout: CONNECT_TIMEOUT_MS,
+      ...POOL_OPTIONS,
       host: process.env.DB_HOST || 'localhost',
       port: parseInt(process.env.DB_PORT || '3306'),
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASSWORD || '',
       database: process.env.DB_NAME || 'emeeting_db',
       waitForConnections: true,
-      connectionLimit: 10,
       queueLimit: 0
     });
 
