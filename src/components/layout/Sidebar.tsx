@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -124,6 +125,7 @@ function SidebarNav({ pathname }: { pathname: string }) {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <>
@@ -132,15 +134,22 @@ export default function Sidebar() {
         <SidebarNav pathname={pathname} />
       </aside>
 
-      {/* Mobile trigger — อยู่ซ้อนบน TopNav (z สูงกว่า) และ TopNav เว้นที่ด้านซ้ายไว้ให้ ไม่งั้น header บังปุ่มจนกดเมนูไม่ได้ */}
-      <div className="fixed left-3 top-[calc(1.25rem+env(safe-area-inset-top))] z-[60] md:hidden">
-        <Sheet>
+      {/* Mobile trigger — TopNav เว้นที่ด้านซ้ายไว้ให้ (left-16) จึงใช้ z-50 เท่ากันได้
+          ห้ามสูงกว่า Sheet (z-50) ไม่งั้นปุ่มนี้ลอยทับโลโก้ตอนเมนูเปิด */}
+      <div className="fixed left-3 top-[calc(1.25rem+env(safe-area-inset-top))] z-50 md:hidden">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="icon" className="h-11 w-11 rounded-lg shadow-sm" aria-label="เปิดเมนู">
               <span className="material-symbols-outlined text-xl">menu</span>
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-56 p-0 [&>button]:hidden">
+          {/* bg-sidebar: ตัวอักษรในเมนูเป็นสีขาว ใช้พื้นขาวของ Sheet ไม่ได้
+              onClick: layout ไม่ unmount ตอนเปลี่ยนหน้า ต้องปิดเมนูเองเมื่อกดลิงก์ */}
+          <SheetContent
+            side="left"
+            className="w-56 bg-sidebar p-0"
+            onClick={(e) => { if ((e.target as Element).closest("a")) setMenuOpen(false); }}
+          >
             <SidebarNav pathname={pathname} />
           </SheetContent>
         </Sheet>

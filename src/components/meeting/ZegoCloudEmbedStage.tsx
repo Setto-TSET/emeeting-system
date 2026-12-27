@@ -107,12 +107,12 @@ export function ZegoCloudEmbedStage({
   const live = Boolean(credential) && tiles.length > 0;
 
   return (
-    <div className="flex-1 min-h-100 rounded-2xl overflow-hidden border border-border bg-stage text-white flex flex-col shadow-xl relative">
+    <div className="flex-1 min-h-48 rounded-2xl overflow-hidden border border-border bg-stage text-white flex flex-col shadow-xl relative">
       {/* จุดยึดของ engine — ตัว engine ไม่วาดอะไรลงไป แต่ต้องมี element จริงให้ mount */}
       <div ref={containerRef} className="hidden" aria-hidden />
 
       {/* Header แบรนด์ ZegoCloud */}
-      <div className="h-11 px-4 flex items-center justify-between border-b border-white/10 bg-brand-zego/10 shrink-0">
+      <div className="h-11 phone:h-9 phone:landscape:hidden px-4 flex items-center justify-between border-b border-white/10 bg-brand-zego/10 shrink-0">
         <div className="flex items-center gap-2">
           <div className="h-6 w-6 rounded-full bg-brand-zego flex items-center justify-center">
             <span className="material-symbols-outlined text-white text-base">videocam</span>
@@ -129,7 +129,7 @@ export function ZegoCloudEmbedStage({
           </Badge>
         </div>
         <div className="flex items-center gap-3 text-caption text-white/70">
-          <span>ห้อง: {meeting.conferenceRoomKey?.slice(0, 20) ?? meeting.id}</span>
+          <span className="phone:hidden">ห้อง: {meeting.conferenceRoomKey?.slice(0, 20) ?? meeting.id}</span>
           <span>{mm}:{ss}</span>
         </div>
       </div>
@@ -143,7 +143,7 @@ export function ZegoCloudEmbedStage({
       )}
 
       {/* ช่องวิดีโอจริง */}
-      <div className="flex-1 p-3 min-h-0 overflow-y-auto">
+      <div className="flex-1 p-3 phone:p-0.5 min-h-0 overflow-y-auto">
         {!credential ? (
           <div className="h-full flex flex-col items-center justify-center text-white/50 text-sm text-center px-6">
             <span className="material-symbols-outlined text-4xl mb-2">videocam_off</span>
@@ -171,7 +171,7 @@ export function ZegoCloudEmbedStage({
       </div>
 
       {/* แถบควบคุม */}
-      <div className="h-16 px-4 flex items-center justify-center gap-3 border-t border-white/10 bg-stage-surface shrink-0">
+      <div className="h-16 phone:h-14 px-4 flex items-center justify-center gap-3 border-t border-white/10 bg-stage-surface shrink-0">
         <ControlButton
           icon={micOn ? "mic" : "mic_off"}
           active={micOn}
@@ -197,7 +197,7 @@ export function ZegoCloudEmbedStage({
       </div>
 
       {isHost && (
-        <div className="px-4 py-2 border-t border-white/10 bg-brand-zego/5 text-caption text-white/60">
+        <div className="phone:hidden px-4 py-2 border-t border-white/10 bg-brand-zego/5 text-caption text-white/60">
           คุณเป็นผู้ควบคุมห้อง — ปิดประชุมได้จากปุ่ม “จบการประชุมเลย” ด้านบน
         </div>
       )}

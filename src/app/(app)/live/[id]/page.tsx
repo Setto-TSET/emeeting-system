@@ -432,11 +432,11 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
         </div>
       )}
 
-      {/* Main Workspace — stack แนวตั้งบนมือถือ, วางข้างกันตั้งแต่ md ขึ้นไป */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0 relative">
+      {/* Main Workspace — stack แนวตั้งบนมือถือ, วางข้างกันตั้งแต่ md ขึ้นไป หรือเมื่อถือมือถือแนวนอน */}
+      <div className="flex-1 flex flex-col md:flex-row max-md:landscape:flex-row overflow-hidden min-h-0 relative">
 
         {/* Left Side: Video Grid & Shared Presentation */}
-        <div className="flex-1 flex flex-col p-2 md:p-4 space-y-4 overflow-y-auto relative min-h-0">
+        <div className="flex-1 flex flex-col p-2 md:p-4 phone:p-2 space-y-4 phone:space-y-2 overflow-y-auto relative min-h-0 min-w-0">
 
           {/* Main content pane: เอกสารที่แชร์ > engine ฝัง (ZegoCloud) > เวทีประชุมภายนอก */}
           {sharedFile ? (
@@ -487,8 +487,9 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
             </div>
           )}
 
-          {/* แถบควบคุมฟีเจอร์ห้องประชุม — ยกมือ/คำบรรยาย ใช้ได้ทุกโหมด ไม่ผูกกับ engine วิดีโอ */}
-          <div className="h-16 bg-card border border-border rounded-2xl items-center justify-center gap-2 sm:gap-4 px-4 shrink-0 shadow-lg flex">
+          {/* แถบควบคุมฟีเจอร์ห้องประชุม — ยกมือ/คำบรรยาย ใช้ได้ทุกโหมด ไม่ผูกกับ engine วิดีโอ
+              sticky: เอกสารที่แชร์หรือเวทีภายนอกสูงเกินจอเตี้ย ๆ ได้ ปุ่มต้องยังอยู่ในจอ */}
+          <div className="sticky bottom-0 z-10 h-16 phone:h-12 bg-card border border-border rounded-2xl items-center justify-center gap-2 sm:gap-4 px-4 shrink-0 shadow-lg flex">
             <Button
               onClick={() => toggleMyHand(!handRaised)}
               size="icon"
@@ -524,7 +525,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
         </div>
 
         {/* Right Side: Tab Drawers for Agenda, Files, Chat, and Participants */}
-        <div className="w-full md:w-80 lg:w-96 h-[45%] md:h-auto bg-card border-t md:border-t-0 md:border-l border-border flex flex-col shrink-0 min-h-0">
+        <div className="w-full max-md:landscape:w-2/5 md:w-80 lg:w-96 h-[45%] max-md:landscape:h-auto md:h-auto bg-card border-t max-md:landscape:border-t-0 max-md:landscape:border-l md:border-t-0 md:border-l border-border flex flex-col shrink-0 min-h-0">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
             <div className="px-3 pt-3 border-b border-border bg-muted flex shrink-0">
               <TabsList className="bg-muted border border-border p-0.5 rounded-lg flex-1 h-9 w-full">
