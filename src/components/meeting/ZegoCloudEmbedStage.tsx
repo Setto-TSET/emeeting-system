@@ -99,16 +99,29 @@ export function ZegoCloudEmbedStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [credential, meeting.id, userId, displayName, isHost]);
 
+  // พื้นที่หลักมีที่เดียว — เริ่มแชร์เอกสารเมื่อไร จอที่เราแชร์อยู่หยุดเมื่อนั้น
+  useEffect(() => {
+    if (compact) sessionRef.current?.setScreenShareEnabled?.(false);
+  }, [compact]);
+
   // สถานะปุ่มอ่านจากช่องของเราเองที่ engine ส่งมา ไม่เก็บ state ซ้ำ — ไม่มีช่อง = ไม่มีเสียง/ภาพส่งออก
-  const localTile = tiles.find((t) => t.isLocal);
+  const localTile = tiles.find((t) => t.isLocal && !t.isScreen);
   const micOn = localTile?.micOn ?? false;
   const cameraOn = localTile?.cameraOn ?? false;
+  const sharingScreen = tiles.some((t) => t.isLocal && t.isScreen);
+  // มือถือไม่มี getDisplayMedia จึงดูได้อย่างเดียว
+  const canShareScreen = isHost && !compact && "getDisplayMedia" in (navigator.mediaDevices ?? {});
+
+  // จอที่คนอื่นแชร์ได้พื้นที่หลัก ที่เหลือย่อเป็นแถบข้าง — จอของเราเองเป็นช่องธรรมดา ขยายแล้วจะเห็นภาพซ้อนไม่รู้จบ
+  const mainScreen = compact ? undefined : tiles.filter((t) => t.isScreen && !t.isLocal).at(-1);
+  const smallTiles = compact || Boolean(mainScreen);
 
   const toggleMic = () => sessionRef.current?.setMicEnabled?.(!micOn);
   const toggleCamera = () => sessionRef.current?.setCameraEnabled?.(!cameraOn);
+  const toggleScreen = () => sessionRef.current?.setScreenShareEnabled?.(!sharingScreen);
 
   const live = Boolean(credential) && tiles.length > 0;
-  const statusLabel = connecting ? "กำลังเชื่อมต่อ…" : live ? `ในห้อง ${tiles.length} คน` : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ";
+  const statusLabel = connecting ? "กำลังเชื่อมต่อ…" : live ? `ในห้อง ${tiles.filter((t) => !t.isScreen).length} คน` : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ";
 
   return (
     <div
@@ -168,15 +181,26 @@ export function ZegoCloudEmbedStage({
             <p>{connecting ? "กำลังเข้าห้องประชุม…" : "รอผู้เข้าร่วมประชุมคนแรก…"}</p>
           </div>
         ) : (
-          <div className={compact ? "flex gap-1.5" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-[minmax(150px,1fr)]"}>
-            {tiles.map((tile) => (
-              <TileView
-                key={tile.id}
-                tile={tile}
-                speaking={(soundLevels[tile.id] ?? 0) > SPEAKING_THRESHOLD}
-                compact={compact}
-              />
-            ))}
+          <div className={mainScreen ? "h-full flex gap-1.5" : ""}>
+            {mainScreen && <TileView tile={mainScreen} speaking={false} compact={false} />}
+            <div
+              className={
+                compact
+                  ? "flex gap-1.5"
+                  : mainScreen
+                  ? "flex flex-col gap-1.5 shrink-0 overflow-y-auto"
+                  : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-[minmax(150px,1fr)]"
+              }
+            >
+              {tiles.filter((t) => t !== mainScreen).map((tile) => (
+                <TileView
+                  key={tile.id}
+                  tile={tile}
+                  speaking={(soundLevels[tile.id] ?? 0) > SPEAKING_THRESHOLD}
+                  compact={smallTiles}
+                />
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -197,6 +221,16 @@ export function ZegoCloudEmbedStage({
           onClick={toggleCamera}
           title={cameraOn ? "ปิดกล้อง" : "เปิดกล้อง"}
         />
+        {canShareScreen && (
+          <ControlButton
+            icon="screen_share"
+            active
+            // ไม่ใช้สีแดง/ไอคอนขีดทับ เพราะปุ่มข้าง ๆ ใช้แปลว่า "ปิดอยู่"
+            highlight={sharingScreen}
+            onClick={toggleScreen}
+            title={sharingScreen ? "หยุดแชร์หน้าจอ" : "แชร์หน้าจอ"}
+          />
+        )}
         {/* แบบย่อไม่ต้องมีปุ่มออก — แถบบนสุดของหน้ามีอยู่แล้ว */}
         {!compact && (
           <>
@@ -230,10 +264,14 @@ function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: bool
     [tile.stream]
   );
 
+  const label = tile.isScreen
+    ? tile.isLocal ? "หน้าจอของคุณ" : `หน้าจอของ ${tile.userName}`
+    : tile.userName;
+
   return (
     <div
-      title={tile.userName}
-      className={`relative rounded-xl overflow-hidden bg-stage-raised border-2 transition-all ${compact ? "h-11 w-16 shrink-0" : ""} ${
+      title={label}
+      className={`relative rounded-xl overflow-hidden bg-stage-raised border-2 transition-all ${compact ? "h-11 w-16 shrink-0" : tile.isScreen ? "flex-1 min-w-0" : ""} ${
         speaking ? "border-brand-zego shadow-lg shadow-brand-zego/20" : "border-transparent"
       }`}
     >
@@ -243,7 +281,8 @@ function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: bool
         playsInline
         // เสียงตัวเองต้องปิด ไม่งั้นหอน — เสียงคนอื่นต้องเปิด ไม่งั้นประชุมแล้วไม่ได้ยิน
         muted={tile.isLocal}
-        className={`w-full h-full object-cover ${tile.isLocal ? "scale-x-[-1]" : ""} ${
+        // จอที่แชร์ต้องเห็นครบทั้งภาพและตัวหนังสือไม่กลับด้าน
+        className={`w-full h-full ${tile.isScreen ? "object-contain" : tile.isLocal ? "object-cover scale-x-[-1]" : "object-cover"} ${
           tile.cameraOn ? "" : "invisible"
         }`}
       />
@@ -256,13 +295,13 @@ function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: bool
         </div>
       )}
 
-      <div className={`${compact ? "hidden" : "flex"} absolute bottom-2 left-2 right-2 items-center justify-between gap-2 text-caption bg-black/50 backdrop-blur px-2 py-0.5 rounded`}>
+      <div className={`${compact ? "hidden" : "flex"} absolute bottom-2 left-2 ${tile.isScreen ? "max-w-1/2" : "right-2"} items-center justify-between gap-2 text-caption bg-black/50 backdrop-blur px-2 py-0.5 rounded`}>
         <span className="truncate">
-          {tile.userName}
-          {tile.isLocal && " (คุณ)"}
+          {label}
+          {tile.isLocal && !tile.isScreen && " (คุณ)"}
         </span>
         <span className="flex items-center gap-1 shrink-0">
-          {!tile.micOn && (
+          {!tile.micOn && !tile.isScreen && (
             <span className="material-symbols-outlined text-compact text-destructive/80">mic_off</span>
           )}
           {speaking && tile.micOn && (
@@ -278,12 +317,14 @@ function ControlButton({
   icon,
   active,
   danger,
+  highlight,
   onClick,
   title,
 }: {
   icon: string;
   active: boolean;
   danger?: boolean;
+  highlight?: boolean;
   onClick: () => void;
   title: string;
 }) {
@@ -293,9 +334,11 @@ function ControlButton({
       onClick={onClick}
       title={title}
       aria-label={title}
-      className={`h-11 w-11 rounded-full flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-brand-zego focus-visible:outline-none ${
+      className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-brand-zego focus-visible:outline-none ${
         danger
           ? "bg-destructive/80 hover:bg-destructive text-white"
+          : highlight
+          ? "bg-brand-zego hover:bg-brand-zego/80 text-white"
           : active
           ? "bg-white/10 hover:bg-white/20 text-white"
           : "bg-white/5 hover:bg-white/10 text-white/60"

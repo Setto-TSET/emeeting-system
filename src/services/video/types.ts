@@ -56,6 +56,8 @@ export type VideoTile = {
   userName: string;
   stream: MediaStream;
   isLocal: boolean;
+  /** เป็นหน้าจอที่แชร์ ไม่ใช่กล้อง — คนเดียวกันมีได้ทั้งสองช่องพร้อมกัน */
+  isScreen: boolean;
   micOn: boolean;
   cameraOn: boolean;
 };
@@ -74,6 +76,8 @@ export type EmbeddedSession = {
   setMicEnabled?(on: boolean): boolean;
   /** เปิด/ปิดกล้องที่กำลังส่งออกไปจริง */
   setCameraEnabled?(on: boolean): boolean;
+  /** เริ่ม/หยุดแชร์หน้าจอ แยกจากกล้องและไมค์ — ผลลัพธ์มาทาง onTiles (ช่องที่ isLocal และ isScreen) */
+  setScreenShareEnabled?(on: boolean): void;
   /** รายชื่อช่องวิดีโอปัจจุบัน — ยิงทุกครั้งที่มีคนเข้า/ออก/ปิดไมค์ */
   onTiles?(cb: (tiles: VideoTile[]) => void): void;
   /** ระดับเสียงต่อ streamID (0-100) — ใช้ไฮไลต์คนที่กำลังพูดจริง */

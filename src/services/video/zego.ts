@@ -23,6 +23,19 @@ const noopSession: EmbeddedSession = {
   onLeft() {},
 };
 
+/** ขึ้นต้น streamID ของจอที่แชร์ — ฝั่งรับใช้แยกจอออกจากกล้อง (กล้องขึ้นต้นด้วย stream_) */
+const SCREEN_STREAM_PREFIX = "screen_";
+
+/**
+ * ผู้ใช้กดยกเลิกหน้าต่างเลือกจอเอง ไม่ใช่ความผิดพลาด
+ * SDK ให้ code 1103042 เฉพาะ Chrome/Edge ส่วน Firefox/Safari ได้ NotAllowedError ห่อมาใน msg
+ * ("denied by system" คือระบบปฏิบัติการไม่ให้จับจอ อันนั้นต้องบอกผู้ใช้)
+ */
+function isPickerCancelled(error: unknown): boolean {
+  const { code, msg = "" } = error as { code?: number; msg?: string };
+  return code === 1103042 || (msg.includes("NotAllowedError") && !msg.includes("by system"));
+}
+
 /** แปลง error ของ SDK/เบราว์เซอร์ เป็นข้อความที่ผู้ใช้อ่านรู้เรื่อง */
 function describeMediaError(error: unknown): string {
   const name =
@@ -98,6 +111,54 @@ export const zegoEngine: EmbeddedEngine = {
         };
       }
 
+      // ── คนอื่นในห้อง ──
+      // ต้องลงทะเบียนก่อน loginRoom: SDK แจ้งสตรีมที่มีอยู่แล้วครั้งเดียวตอน login สำเร็จ
+      // ถ้ารอหลังขอสิทธิ์กล้อง คนที่เข้าทีหลังจะไม่เห็นใครที่อยู่ก่อน รวมถึงจอที่กำลังแชร์
+      zg.on("roomStreamUpdate", async (_roomID, updateType, streamList) => {
+        if (updateType === "ADD") {
+          for (const s of streamList) {
+            if (tiles.has(s.streamID)) continue;
+            try {
+              const remoteStream = await zg.startPlayingStream(s.streamID);
+              tiles.set(s.streamID, {
+                id: s.streamID,
+                userId: s.user.userID,
+                userName: s.user.userName || s.user.userID,
+                stream: remoteStream,
+                isLocal: false,
+                isScreen: s.streamID.startsWith(SCREEN_STREAM_PREFIX),
+                micOn: true,
+                cameraOn: true,
+              });
+              emitTiles();
+            } catch (playError) {
+              emitError(`ดึงภาพของ ${s.user.userName || s.user.userID} ไม่สำเร็จ`);
+              console.warn("[zegoEngine] startPlayingStream ล้มเหลว:", playError);
+            }
+          }
+        } else if (updateType === "DELETE") {
+          for (const s of streamList) {
+            zg.stopPlayingStream(s.streamID);
+            tiles.delete(s.streamID);
+          }
+          emitTiles();
+        }
+      });
+
+      // สถานะไมค์/กล้องของคนอื่น — ของจริง ไม่ใช่ค่าสุ่มเหมือนห้องจำลอง
+      zg.on("remoteMicStatusUpdate", (remoteStreamID, status) => {
+        const tile = tiles.get(remoteStreamID);
+        if (!tile) return;
+        tiles.set(remoteStreamID, { ...tile, micOn: status === "OPEN" });
+        emitTiles();
+      });
+      zg.on("remoteCameraStatusUpdate", (remoteStreamID, status) => {
+        const tile = tiles.get(remoteStreamID);
+        if (!tile) return;
+        tiles.set(remoteStreamID, { ...tile, cameraOn: status === "OPEN" });
+        emitTiles();
+      });
+
       await zg.loginRoom(
         providerRoomId,
         token,
@@ -138,56 +199,12 @@ export const zegoEngine: EmbeddedEngine = {
           userName: ctx.displayName,
           stream: localStream,
           isLocal: true,
+          isScreen: false,
           micOn: true,
           cameraOn: false,
         });
         emitTiles();
       }
-
-      // ── คนอื่นในห้อง ──
-      zg.on("roomStreamUpdate", async (_roomID, updateType, streamList) => {
-        if (updateType === "ADD") {
-          for (const s of streamList) {
-            if (tiles.has(s.streamID)) continue;
-            try {
-              const remoteStream = await zg.startPlayingStream(s.streamID);
-              tiles.set(s.streamID, {
-                id: s.streamID,
-                userId: s.user.userID,
-                userName: s.user.userName || s.user.userID,
-                stream: remoteStream,
-                isLocal: false,
-                micOn: true,
-                cameraOn: true,
-              });
-              emitTiles();
-            } catch (playError) {
-              emitError(`ดึงภาพของ ${s.user.userName || s.user.userID} ไม่สำเร็จ`);
-              console.warn("[zegoEngine] startPlayingStream ล้มเหลว:", playError);
-            }
-          }
-        } else if (updateType === "DELETE") {
-          for (const s of streamList) {
-            zg.stopPlayingStream(s.streamID);
-            tiles.delete(s.streamID);
-          }
-          emitTiles();
-        }
-      });
-
-      // สถานะไมค์/กล้องของคนอื่น — ของจริง ไม่ใช่ค่าสุ่มเหมือนห้องจำลอง
-      zg.on("remoteMicStatusUpdate", (remoteStreamID, status) => {
-        const tile = tiles.get(remoteStreamID);
-        if (!tile) return;
-        tiles.set(remoteStreamID, { ...tile, micOn: status === "OPEN" });
-        emitTiles();
-      });
-      zg.on("remoteCameraStatusUpdate", (remoteStreamID, status) => {
-        const tile = tiles.get(remoteStreamID);
-        if (!tile) return;
-        tiles.set(remoteStreamID, { ...tile, cameraOn: status === "OPEN" });
-        emitTiles();
-      });
 
       // ── ระดับเสียง → ไฮไลต์คนที่กำลังพูด ──
       // เก็บสะสมไว้ก้อนเดียว — soundLevelUpdate (คนอื่น) กับ capturedSoundLevelUpdate (เราเอง)
@@ -228,8 +245,61 @@ export const zegoEngine: EmbeddedEngine = {
         }
       });
 
+      // ── แชร์หน้าจอ: สตรีมที่สอง ไม่แตะสตรีมกล้อง/ไมค์ ──
+      let screen: { id: string; stream: MediaStream } | null = null;
+      // เป็น true ตั้งแต่เปิดหน้าต่างเลือกจอ — กันเปิดซ้อน และให้การหยุดระหว่างเลือกจอมีผล
+      let screenWanted = false;
+
+      const stopScreen = () => {
+        screenWanted = false;
+        if (!screen) return;
+        const { id, stream } = screen;
+        screen = null;
+        zg.stopPublishingStream(id);
+        zg.destroyStream(stream);
+        tiles.delete(id);
+        emitTiles();
+      };
+
+      const startScreen = async () => {
+        if (screenWanted) return;
+        screenWanted = true;
+        try {
+          const stream = await zg.createStream({ screen: true });
+          if (!screenWanted) {
+            // ออกจากห้องหรือเริ่มแชร์เอกสารไประหว่างเลือกจอ — หยุด track เองก่อน เพราะ engine อาจถูกทำลายไปแล้ว
+            stream.getTracks().forEach((track) => track.stop());
+            zg.destroyStream(stream);
+            return;
+          }
+          const id = `${SCREEN_STREAM_PREFIX}${providerRoomId}_${userID}_${Date.now()}`;
+          screen = { id, stream };
+          if (!zg.startPublishingStream(id, stream)) throw new Error("startPublishingStream คืน false");
+          tiles.set(id, {
+            id,
+            userId: userID,
+            userName: ctx.displayName,
+            stream,
+            isLocal: true,
+            isScreen: true,
+            micOn: false,
+            cameraOn: true,
+          });
+          emitTiles();
+        } catch (error) {
+          stopScreen();
+          if (isPickerCancelled(error)) return;
+          console.warn("[zegoEngine] แชร์หน้าจอล้มเหลว:", error);
+          emitError("แชร์หน้าจอไม่สำเร็จ — ตรวจว่าระบบอนุญาตให้เบราว์เซอร์บันทึกหน้าจอ แล้วลองใหม่");
+        }
+      };
+
+      // ผู้ใช้กด "หยุดแชร์" จากแถบของเบราว์เซอร์ หรือปิดหน้าต่างที่แชร์อยู่
+      zg.on("screenSharingEnded", stopScreen);
+
       zg.on("publisherStateUpdate", (state) => {
         if (state.state === "NO_PUBLISH" && state.errorCode !== 0) {
+          if (state.streamID === screen?.id) stopScreen();
           emitError(`ส่งสัญญาณไม่สำเร็จ (code ${state.errorCode})`);
         }
       });
@@ -241,6 +311,7 @@ export const zegoEngine: EmbeddedEngine = {
           if (disposed) return;
           disposed = true;
           try {
+            stopScreen();
             for (const tile of tiles.values()) {
               if (!tile.isLocal) zg.stopPlayingStream(tile.id);
             }
@@ -307,6 +378,10 @@ export const zegoEngine: EmbeddedEngine = {
             emitTiles();
           }
           return true;
+        },
+        setScreenShareEnabled(on) {
+          if (on) void startScreen();
+          else stopScreen();
         },
       };
     } catch (error) {
