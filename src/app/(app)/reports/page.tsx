@@ -76,18 +76,18 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="space-y-2">
               {(reportsByMeeting.get(m.id) ?? []).map(f => (
-                <div key={f.id} className="rounded-lg border p-2.5 flex items-center gap-2 hover:border-primary/50 transition-colors">
+                <div key={f.id} className="rounded-lg border p-2.5 flex flex-wrap items-center gap-2 hover:border-primary/50 transition-colors">
                   <span className="material-symbols-outlined text-primary text-xl">
                     {f.type === "report_final" ? "verified" : "description"}
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold truncate">{f.name}</p>
+                  <div className="grow basis-40 min-w-0">
+                    <p className="text-xs font-semibold break-words">{f.name}</p>
                     <p className="text-caption text-muted-foreground">{f.uploadedAt} · {f.size}</p>
                   </div>
                   <Badge className="text-tiny" variant={f.type === "report_final" ? "default" : "secondary"}>
                     {f.type === "report_final" ? "ฉบับสมบูรณ์" : "ร่าง"}
                   </Badge>
-                  <Button size="sm" variant="ghost" className="text-primary shrink-0" onClick={() => openPreview(f)}>
+                  <Button size="sm" variant="ghost" className="text-primary shrink-0 ml-auto" onClick={() => openPreview(f)}>
                     <span className="material-symbols-outlined text-base mr-1">visibility</span>
                     ดูเอกสาร
                   </Button>

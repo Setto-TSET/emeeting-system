@@ -173,6 +173,13 @@
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* iPhone/iPad ซูมหน้าเองเมื่อแตะช่องกรอกที่ตัวอักษรเล็กกว่า 16px — อยู่นอก @layer จึงชนะ text-xs/text-sm ทุกหน้า */
+@media (pointer: coarse) {
+  input, select, textarea {
+    font-size: max(1rem, 16px);
+  }
+}
+
 .radial-bg {
   background: radial-gradient(circle at center, var(--card) 0%, var(--background) 100%);
 }
