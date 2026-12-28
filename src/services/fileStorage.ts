@@ -49,7 +49,7 @@ export async function getFileBlob(storageKey: string): Promise<Blob | null> {
   }
 }
 
-/** สร้าง object URL สำหรับใช้กับ <iframe>/<img> — คนเรียกต้อง revokeObjectURL เอง */
+/** สร้าง object URL สำหรับใช้กับ <img> และตัวอ่าน PDF — คนเรียกต้อง revokeObjectURL เอง */
 export async function getFileObjectUrl(storageKey: string): Promise<string | null> {
   const blob = await getFileBlob(storageKey);
   return blob ? URL.createObjectURL(blob) : null;
