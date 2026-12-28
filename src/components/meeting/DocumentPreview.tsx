@@ -239,16 +239,20 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
   // เบลอเนื้อหาเมื่อสลับหน้าต่าง — กันคนถ่ายจอจากด้านหลัง / กด Alt+PrtSc ขณะไม่ได้จ้องอยู่
   const [windowActive, setWindowActive] = useState(true);
   useEffect(() => {
-    const onVis = () => setWindowActive(document.visibilityState === "visible");
-    const onBlur = () => setWindowActive(false);
-    const onFocus = () => setWindowActive(true);
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("focus", onFocus);
+    // แตะใน PDF (iframe) ก็ยิง blur ทั้งที่ยังอยู่หน้าเดิม — ถาม hasFocus ซึ่งนับ iframe ข้างในด้วย
+    const sync = () => setWindowActive(document.visibilityState === "visible" && document.hasFocus());
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    // พอโฟกัสอยู่ใน iframe แล้ว การสลับหน้าต่างไม่ยิง event ที่หน้านี้ จึงต้องถามเป็นระยะ
+    const id = setInterval(() => {
+      if (document.activeElement?.tagName === "IFRAME") sync();
+    }, 500);
     return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("focus", onFocus);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
     };
   }, []);
 
@@ -268,11 +272,11 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
 
   return (
     <div
-      className="fixed inset-0 z-[2000] bg-foreground/50 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+      className="fixed inset-0 z-[2000] bg-foreground/50 backdrop-blur-sm flex items-center justify-center p-4 md:p-8 phone:p-0"
       onContextMenu={(e) => e.preventDefault()}
       style={isTopSecret ? { userSelect: "none" } : undefined}
     >
-      <div className="w-full max-w-4xl h-[85dvh] bg-card border border-border rounded-3xl overflow-hidden flex flex-col shadow-2xl relative">
+      <div className="w-full max-w-4xl phone:max-w-none h-[85dvh] phone:h-dvh bg-card border border-border rounded-3xl phone:rounded-none phone:border-0 overflow-hidden flex flex-col shadow-2xl relative">
         {/* แถบความลับ — แสดงเฉพาะ restricted / top_secret */}
         {cfg.label && (
           <div className={`shrink-0 h-7 ${cfg.color} flex items-center justify-center gap-2 text-xs font-bold`}>
@@ -282,7 +286,7 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
         )}
 
         {/* Lightbox header */}
-        <div className="h-14 bg-muted px-6 border-b border-border flex items-center justify-between shrink-0">
+        <div className="h-14 bg-muted px-6 phone:px-4 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="material-symbols-outlined text-primary">menu_book</span>
             <div className="min-w-0">
@@ -305,7 +309,7 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
         {/* Viewer canvas — พื้นเทาให้แผ่นเอกสารสีขาวเด่นขึ้นมา */}
         <div className="flex-1 relative bg-muted/60 overflow-hidden">
           <div
-            className={`absolute inset-0 p-6 flex flex-col ${windowActive ? "" : "blur-lg"} transition-[filter] duration-150`}
+            className={`absolute inset-0 p-6 phone:p-1 flex flex-col ${windowActive ? "" : "blur-lg"} transition-[filter] duration-150`}
           >
             <DocumentContent file={file} />
           </div>
@@ -324,7 +328,7 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
         </div>
 
         {/* Viewer footer — อ่านอย่างเดียว ไม่มีดาวน์โหลด */}
-        <div className="h-12 border-t border-border bg-muted px-6 flex items-center justify-between shrink-0 text-xs text-muted-foreground">
+        <div className="h-12 phone:landscape:hidden border-t border-border bg-muted px-6 phone:px-4 flex items-center justify-between shrink-0 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-sm text-muted-foreground">visibility</span>
             อ่านได้จากหน้าเว็บเท่านั้น · ผู้จัดทำ: {file.uploadedBy}

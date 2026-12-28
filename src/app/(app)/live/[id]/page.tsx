@@ -438,27 +438,33 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
         {/* Left Side: Video Grid & Shared Presentation */}
         <div className="flex-1 flex flex-col p-2 md:p-4 phone:p-2 space-y-4 phone:space-y-2 overflow-y-auto relative min-h-0 min-w-0">
 
-          {/* Main content pane: เอกสารที่แชร์ > engine ฝัง (ZegoCloud) > เวทีประชุมภายนอก */}
-          {sharedFile ? (
-            <div className="flex-1 min-h-72 border border-border rounded-2xl bg-card overflow-hidden flex flex-col relative">
-              <div className="bg-muted px-4 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-muted-foreground flex items-center gap-1 min-w-0">
+          {/* เอกสารที่แชร์ได้พื้นที่หลัก เวทีวิดีโอย่อลงมาอยู่ข้างใต้ */}
+          {sharedFile && (
+            <div className="flex-1 min-h-72 phone:min-h-36 border border-border rounded-2xl bg-card overflow-hidden flex flex-col relative">
+              <div className="bg-muted px-4 py-2 phone:py-0 phone:pr-1 border-b border-border flex items-center gap-1 text-xs shrink-0">
+                <span className="text-muted-foreground flex flex-1 items-center gap-1 min-w-0">
                   <span className="material-symbols-outlined text-base text-primary">present_to_all</span>
                   <span className="truncate">
                     {isManager ? "คุณกำลังแชร์เอกสารนี้ให้ผู้เข้าร่วมทั้งหมด" : `${meeting.organizer} กำลังแชร์เอกสาร`}
                   </span>
                 </span>
+                {/* จอมือถือเหลือที่ให้เอกสารน้อย — เปิดอ่านเต็มจอได้โดยไม่หลุดจากสาย */}
+                <Button size="xs" variant="ghost" onClick={() => setViewingFile(sharedFile)}>
+                  <span className="material-symbols-outlined text-base mr-1" aria-hidden="true">fullscreen</span>
+                  เต็มจอ
+                </Button>
                 {isManager && (
                   <Button
                     size="xs"
                     variant="ghost"
                     className="text-destructive hover:bg-destructive/10"
+                    aria-label="หยุดการแชร์เอกสาร"
                     onClick={() => {
                       setSharedFileId(null);
                       broadcastRef.current?.({ type: "doc_share_stop", payload: {} });
                     }}
                   >
-                    หยุดการแชร์เอกสาร
+                    <span>หยุด<span className="phone:hidden">การแชร์เอกสาร</span></span>
                   </Button>
                 )}
               </div>
@@ -468,8 +474,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                 <DocumentWatermark viewerName={localParticipant.name} />
               </div>
             </div>
-          ) : isEmbedConference ? (
+          )}
+
+          {/* ZegoCloud ต้องอยู่ตำแหน่งเดิมเสมอ ไม่ว่าจะแชร์เอกสารอยู่หรือไม่ — ถอดออกคือหลุดจากสาย */}
+          {isEmbedConference ? (
             <ZegoCloudEmbedStage
+              compact={Boolean(sharedFile)}
               meeting={meeting}
               isHost={isManager}
               credential={videoCredential}
@@ -478,7 +488,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
               displayName={localParticipant.name}
               onLeave={leaveRoom}
             />
-          ) : isExternalConference ? (
+          ) : sharedFile ? null : isExternalConference ? (
             <ExternalConferenceStage conference={conference} meetingName={meeting.name} />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground text-sm gap-2 border border-dashed border-border rounded-2xl">
@@ -525,7 +535,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
         </div>
 
         {/* Right Side: Tab Drawers for Agenda, Files, Chat, and Participants */}
-        <div className="w-full max-md:landscape:w-2/5 md:w-80 lg:w-96 h-[45%] max-md:landscape:h-auto md:h-auto bg-card border-t max-md:landscape:border-t-0 max-md:landscape:border-l md:border-t-0 md:border-l border-border flex flex-col shrink-0 min-h-0">
+        <div className={`w-full max-md:landscape:w-2/5 md:w-80 lg:w-96 ${sharedFile ? "h-1/3" : "h-[45%]"} max-md:landscape:h-auto md:h-auto bg-card border-t max-md:landscape:border-t-0 max-md:landscape:border-l md:border-t-0 md:border-l border-border flex flex-col shrink-0 min-h-0`}>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
             <div className="px-3 pt-3 border-b border-border bg-muted flex shrink-0">
               <TabsList className="bg-muted border border-border p-0.5 rounded-lg flex-1 h-9 w-full">
@@ -630,7 +640,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                             </span>
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold truncate text-foreground">{file.name}</p>
+                            <p className="text-xs font-bold break-words text-foreground">{file.name}</p>
                             <p className="text-tiny text-muted-foreground truncate mt-0.5">{file.description || "ไม่มีคำอธิบาย"}</p>
                             <p className="text-micro text-muted-foreground mt-1">{file.size} · อัปโหลดโดย: {file.uploadedBy}</p>
                           </div>
