@@ -46,7 +46,7 @@ export default function CommitteesPage() {
                 <div className="space-y-1 mb-3">
                   <p className="text-xs text-muted-foreground mb-1">การประชุมล่าสุด</p>
                   {cMeetings.slice(0, 2).map(m => (
-                    <Link key={m.id} href={`/meetings/${m.id}`} className="block text-xs hover:text-primary transition-colors truncate">
+                    <Link key={m.id} href={`/meetings/${m.id}`} className="block text-xs hover:text-primary transition-colors break-words">
                       · {m.name}
                     </Link>
                   ))}

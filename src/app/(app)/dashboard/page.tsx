@@ -145,13 +145,13 @@ export default function DashboardPage() {
               <Link
                 key={m.id}
                 href={`/meetings/${m.id}`}
-                className="flex items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 transition-colors"
+                className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 transition-colors"
               >
                 <div className="bg-primary/10 p-2 rounded-md flex-shrink-0">
                   <span className="material-symbols-outlined text-lg text-primary">event</span>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-foreground/90 leading-tight mb-1 truncate">{m.name}</p>
+                <div className="grow basis-40 min-w-0">
+                  <p className="text-sm font-semibold text-foreground/90 leading-tight mb-1 break-words">{m.name}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                     <span>{fmtDate(m.date)} · {m.startTime}-{m.endTime}</span>
                     <span>·</span>

@@ -899,14 +899,14 @@ function MeetingDetail({ meeting }: { meeting: Meeting }) {
                     </div>
                   )}
                   {visibleFiles.map(f => (
-                    <div key={f.id} className="rounded-lg border p-3 flex items-center gap-3 hover:border-primary/50 transition-colors">
+                    <div key={f.id} className="rounded-lg border p-3 flex flex-wrap items-center gap-3 hover:border-primary/50 transition-colors">
                       <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
                         <span className="material-symbols-outlined text-primary">
                           {f.name.endsWith(".pdf") ? "picture_as_pdf" : f.name.endsWith(".docx") ? "description" : f.name.endsWith(".xlsx") ? "table_chart" : "attach_file"}
                         </span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{f.name}</p>
+                      <div className="grow basis-40 min-w-0">
+                        <p className="text-sm font-medium break-words">{f.name}</p>
                         <p className="text-xs text-muted-foreground truncate">{f.description}</p>
                         <p className="text-caption text-muted-foreground mt-0.5">
                           {f.uploadedBy} · {f.uploadedAt} · {f.size}
@@ -924,7 +924,7 @@ function MeetingDetail({ meeting }: { meeting: Meeting }) {
                            "รายงานฉบับสมบูรณ์"}
                         </Badge>
                       </div>
-                      <Button size="sm" variant="ghost" className="text-primary shrink-0" onClick={() => openFilePreview(f)}>
+                      <Button size="sm" variant="ghost" className="text-primary shrink-0 ml-auto" onClick={() => openFilePreview(f)}>
                         <span className={`${iconSm} mr-1`}>visibility</span>
                         ดูเอกสาร
                       </Button>

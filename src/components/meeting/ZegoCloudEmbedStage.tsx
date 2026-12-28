@@ -17,6 +17,8 @@ type Props = {
   userId: string;
   /** ชื่อที่จะขึ้นในห้อง — ต้องเป็นชื่อผู้ใช้ที่ล็อกอินอยู่จริง */
   displayName: string;
+  /** ย่อเหลือแถบเดียว ให้ที่กับเอกสารที่กำลังแชร์ — ห้ามถอดเวทีออกแทน เพราะ unmount คือออกจากห้อง */
+  compact?: boolean;
 };
 
 /** ระดับเสียงที่ถือว่า "กำลังพูด" — ตามคู่มือ Zego คนพูดปกติจะเกิน 10 */
@@ -30,6 +32,7 @@ export function ZegoCloudEmbedStage({
   credentialError,
   userId,
   displayName,
+  compact = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<EmbeddedSession | null>(null);
@@ -105,14 +108,19 @@ export function ZegoCloudEmbedStage({
   const toggleCamera = () => sessionRef.current?.setCameraEnabled?.(!cameraOn);
 
   const live = Boolean(credential) && tiles.length > 0;
+  const statusLabel = connecting ? "กำลังเชื่อมต่อ…" : live ? `ในห้อง ${tiles.length} คน` : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ";
 
   return (
-    <div className="flex-1 min-h-48 rounded-2xl overflow-hidden border border-border bg-stage text-white flex flex-col shadow-xl relative">
+    <div
+      className={`rounded-2xl overflow-hidden border border-border bg-stage text-white flex shadow-xl relative ${
+        compact ? "shrink-0 flex-wrap items-center" : "flex-1 min-h-48 flex-col"
+      }`}
+    >
       {/* จุดยึดของ engine — ตัว engine ไม่วาดอะไรลงไป แต่ต้องมี element จริงให้ mount */}
       <div ref={containerRef} className="hidden" aria-hidden />
 
       {/* Header แบรนด์ ZegoCloud */}
-      <div className="h-11 phone:h-9 phone:landscape:hidden px-4 flex items-center justify-between border-b border-white/10 bg-brand-zego/10 shrink-0">
+      <div className={`${compact ? "hidden" : "flex"} h-11 phone:h-9 phone:landscape:hidden px-4 items-center justify-between border-b border-white/10 bg-brand-zego/10 shrink-0`}>
         <div className="flex items-center gap-2">
           <div className="h-6 w-6 rounded-full bg-brand-zego flex items-center justify-center">
             <span className="material-symbols-outlined text-white text-base">videocam</span>
@@ -125,7 +133,7 @@ export function ZegoCloudEmbedStage({
                 : "bg-destructive/20 text-destructive/70 border-destructive/60 text-tiny"
             }
           >
-            {connecting ? "กำลังเชื่อมต่อ…" : live ? `ในห้อง ${tiles.length} คน` : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ"}
+            {statusLabel}
           </Badge>
         </div>
         <div className="flex items-center gap-3 text-caption text-white/70">
@@ -136,15 +144,17 @@ export function ZegoCloudEmbedStage({
 
       {/* แถบแจ้งปัญหา — ไม่มี credential หรือ engine พัง */}
       {(error || (!credential && credentialError)) && (
-        <div role="alert" className="px-4 py-2 bg-warning/15 border-b border-warning/30 text-caption text-white/90 flex items-start gap-2 shrink-0">
+        <div role="alert" className={`w-full px-4 py-2 bg-warning/15 border-b border-warning/30 text-caption text-white/90 flex items-start gap-2 shrink-0 ${compact ? "phone:landscape:hidden" : ""}`}>
           <span className="material-symbols-outlined text-sm mt-px" aria-hidden="true">warning</span>
-          <span>{error ?? credentialError}</span>
+          <span className={compact ? "line-clamp-1" : ""}>{error ?? credentialError}</span>
         </div>
       )}
 
       {/* ช่องวิดีโอจริง */}
-      <div className="flex-1 p-3 phone:p-0.5 min-h-0 overflow-y-auto">
-        {!credential ? (
+      <div className={compact ? "flex-1 min-w-0 p-1.5 overflow-x-auto" : "flex-1 p-3 phone:p-0.5 min-h-0 overflow-y-auto"}>
+        {compact && !live ? (
+          <p className="px-2 text-caption text-white/60 truncate">{statusLabel}</p>
+        ) : !credential ? (
           <div className="h-full flex flex-col items-center justify-center text-white/50 text-sm text-center px-6">
             <span className="material-symbols-outlined text-4xl mb-2">videocam_off</span>
             <p>ยังเข้าห้องประชุมจริงไม่ได้</p>
@@ -158,12 +168,13 @@ export function ZegoCloudEmbedStage({
             <p>{connecting ? "กำลังเข้าห้องประชุม…" : "รอผู้เข้าร่วมประชุมคนแรก…"}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-[minmax(150px,1fr)]">
+          <div className={compact ? "flex gap-1.5" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-[minmax(150px,1fr)]"}>
             {tiles.map((tile) => (
               <TileView
                 key={tile.id}
                 tile={tile}
                 speaking={(soundLevels[tile.id] ?? 0) > SPEAKING_THRESHOLD}
+                compact={compact}
               />
             ))}
           </div>
@@ -171,7 +182,7 @@ export function ZegoCloudEmbedStage({
       </div>
 
       {/* แถบควบคุม */}
-      <div className="h-16 phone:h-14 px-4 flex items-center justify-center gap-3 border-t border-white/10 bg-stage-surface shrink-0">
+      <div className={`h-16 phone:h-14 flex items-center justify-center shrink-0 ${compact ? "gap-2 px-2" : "gap-3 px-4 border-t border-white/10 bg-stage-surface"}`}>
         <ControlButton
           icon={micOn ? "mic" : "mic_off"}
           active={micOn}
@@ -186,17 +197,22 @@ export function ZegoCloudEmbedStage({
           onClick={toggleCamera}
           title={cameraOn ? "ปิดกล้อง" : "เปิดกล้อง"}
         />
-        <div className="w-4" />
-        <Button
-          onClick={handleLeave}
-          className="h-10 px-4 bg-destructive hover:bg-destructive text-white font-semibold"
-        >
-          <span className="material-symbols-outlined text-lg mr-1.5">call_end</span>
-          ออกจากห้อง
-        </Button>
+        {/* แบบย่อไม่ต้องมีปุ่มออก — แถบบนสุดของหน้ามีอยู่แล้ว */}
+        {!compact && (
+          <>
+            <div className="w-4" />
+            <Button
+              onClick={handleLeave}
+              className="h-10 px-4 bg-destructive hover:bg-destructive text-white font-semibold"
+            >
+              <span className="material-symbols-outlined text-lg mr-1.5">call_end</span>
+              ออกจากห้อง
+            </Button>
+          </>
+        )}
       </div>
 
-      {isHost && (
+      {isHost && !compact && (
         <div className="phone:hidden px-4 py-2 border-t border-white/10 bg-brand-zego/5 text-caption text-white/60">
           คุณเป็นผู้ควบคุมห้อง — ปิดประชุมได้จากปุ่ม “จบการประชุมเลย” ด้านบน
         </div>
@@ -206,7 +222,7 @@ export function ZegoCloudEmbedStage({
 }
 
 /** หนึ่งช่องวิดีโอ — ผูก MediaStream เข้ากับ <video> ผ่าน ref ไม่ใช่ attribute */
-function TileView({ tile, speaking }: { tile: VideoTile; speaking: boolean }) {
+function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: boolean; compact: boolean }) {
   const attachStream = useCallback(
     (el: HTMLVideoElement | null) => {
       if (el && el.srcObject !== tile.stream) el.srcObject = tile.stream;
@@ -216,7 +232,8 @@ function TileView({ tile, speaking }: { tile: VideoTile; speaking: boolean }) {
 
   return (
     <div
-      className={`relative rounded-xl overflow-hidden bg-stage-raised border-2 transition-all ${
+      title={tile.userName}
+      className={`relative rounded-xl overflow-hidden bg-stage-raised border-2 transition-all ${compact ? "h-11 w-16 shrink-0" : ""} ${
         speaking ? "border-brand-zego shadow-lg shadow-brand-zego/20" : "border-transparent"
       }`}
     >
@@ -233,13 +250,13 @@ function TileView({ tile, speaking }: { tile: VideoTile; speaking: boolean }) {
 
       {!tile.cameraOn && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <div className="h-16 w-16 rounded-full bg-white/10 flex items-center justify-center text-2xl font-bold">
+          <div className={`rounded-full bg-white/10 flex items-center justify-center font-bold ${compact ? "h-7 w-7 text-sm" : "h-16 w-16 text-2xl"}`}>
             {(tile.userName.split(" ")[1] ?? tile.userName).charAt(0)}
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 text-caption bg-black/50 backdrop-blur px-2 py-0.5 rounded">
+      <div className={`${compact ? "hidden" : "flex"} absolute bottom-2 left-2 right-2 items-center justify-between gap-2 text-caption bg-black/50 backdrop-blur px-2 py-0.5 rounded`}>
         <span className="truncate">
           {tile.userName}
           {tile.isLocal && " (คุณ)"}

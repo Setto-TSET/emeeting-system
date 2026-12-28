@@ -260,7 +260,7 @@ export default function DocumentsPage() {
                     <div key={mId} className="rounded-lg border">
                       <div className="px-3 py-2 border-b bg-muted/30 flex items-center gap-2">
                         <span className={iconSm + " text-muted-foreground"}>event_note</span>
-                        <Link href={meetingHref(currentUser.systemRole, m.id)} className="text-sm font-semibold hover:text-primary hover:underline truncate">
+                        <Link href={meetingHref(currentUser.systemRole, m.id)} className="min-w-0 text-sm font-semibold hover:text-primary hover:underline break-words">
                           {m.name}
                         </Link>
                         <span className="text-caption text-muted-foreground ml-auto flex-shrink-0">{fmtDate(m.date)}</span>
@@ -319,12 +319,12 @@ function FileRow({
 }) {
   const { currentUser } = useCurrentUser();
   return (
-    <div className={`rounded-lg border p-2.5 flex items-center gap-3 hover:border-primary/50 transition-colors ${compact ? "" : "bg-card"}`}>
+    <div className={`rounded-lg border p-2.5 flex flex-wrap items-center gap-3 hover:border-primary/50 transition-colors ${compact ? "" : "bg-card"}`}>
       <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
         <span className="material-symbols-outlined text-primary text-xl">{fileIcon(file.name)}</span>
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{file.name}</p>
+      <div className="grow basis-40 min-w-0">
+        <p className="text-sm font-medium break-words">{file.name}</p>
         <p className="text-caption text-muted-foreground truncate">{file.description}</p>
         {!compact && (
           <div className="flex items-center gap-2 mt-0.5">
@@ -343,7 +343,7 @@ function FileRow({
         {fileVisibilityLabels[file.visibility]}
       </Badge>
       {/* ดูอย่างเดียวทุกบทบาท — ระบบไม่มีการดาวน์โหลดไฟล์ออกนอกเว็บ */}
-      <Button size="sm" variant="ghost" className="text-primary" onClick={() => onPreview?.(file)}>
+      <Button size="sm" variant="ghost" className="text-primary ml-auto" onClick={() => onPreview?.(file)}>
         <span className={`${iconSm} mr-1`}>visibility</span>
         ดูเอกสาร
       </Button>

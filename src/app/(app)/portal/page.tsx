@@ -203,7 +203,7 @@ export default function MyMeetingsPage() {
                                 <div className="h-0.5 w-3/5 bg-muted rounded-full" />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold truncate">{file.name}</p>
+                                <p className="text-xs font-semibold break-words">{file.name}</p>
                                 <p className="text-tiny text-muted-foreground truncate mt-0.5">
                                   {file.description || "เอกสารประกอบการประชุม"}
                                 </p>
