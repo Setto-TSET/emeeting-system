@@ -6,7 +6,9 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 // ==========================================
 // PDF หลายหน้าเลื่อนลงอ่านต่อกัน — วาดเองลง canvas ด้วย pdf.js ทุกเครื่อง
 // iframe ใช้บนมือถือไม่ได้: iOS เห็นแค่หน้าแรก ส่วน Android ได้ปุ่ม "เปิด" ซึ่งพาไฟล์ออกนอกระบบที่ให้อ่านอย่างเดียว
-// ใช้ชุด legacy ของ pdf.js เพราะชุดปกติต้องการเบราว์เซอร์รุ่นใหม่มาก มือถือเก่าจะเปิดไม่ได้
+// ใช้ชุด legacy ของ pdf.js และล็อกรุ่น 5.5.207 ไว้ใน package.json เพื่อให้มือถือเก่าเปิดได้:
+//   - 6.x เรียก Promise.withResolvers โดยไม่มีตัวเติมให้ iPhone ที่ต่ำกว่า iOS 17.4 จึงเปิดไม่ได้เลย
+//   - 5.6 ถึงก่อน 6.2.108 มีช่องโหว่ GHSA-hq66-cqwq-w95j
 // ==========================================
 
 // ไฟล์ประกอบที่ pdf.js ขอตามชื่อ: ตัวถอดภาพสแกน (JBIG2/JPEG 2000) กับฟอนต์สัญลักษณ์ที่ PDF มักไม่ฝังมาให้
@@ -50,7 +52,7 @@ export function PdfPages({ url, name }: { url: string; name: string }) {
       const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
       if (cancelled) return;
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).href;
-      const task = pdfjs.getDocument({ url, BinaryDataFactory: BundledAssets });
+      const task = pdfjs.getDocument({ url, WasmFactory: BundledAssets, StandardFontDataFactory: BundledAssets });
       close = () => void task.destroy();
       const doc = await task.promise;
       const { width, height } = (await doc.getPage(1)).getViewport({ scale: 1 });
