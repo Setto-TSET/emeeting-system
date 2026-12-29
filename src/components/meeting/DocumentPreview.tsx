@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { MeetingFile } from "@/data";
 import { getFileObjectUrl } from "@/services/fileStorage";
 import { mdToHtml } from "@/components/meeting/MarkdownViewer";
+import { PdfPages } from "@/components/meeting/PdfPages";
 
 // ==========================================
-// Real Document Viewer — เรนเดอร์ไฟล์จริงจาก server (PDF ผ่าน iframe, รูปผ่าน img)
+// Real Document Viewer — เรนเดอร์ไฟล์จริงจาก server (PDF ผ่าน PdfPages, รูปผ่าน img)
 // ==========================================
 function RealDocumentViewer({ file }: { file: MeetingFile }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -72,16 +73,7 @@ function RealDocumentViewer({ file }: { file: MeetingFile }) {
   const isPdf = /pdf/i.test(file.mimeType || "") || /\.pdf$/i.test(file.name);
   const isImage = /^image\//i.test(file.mimeType || "") || /\.(png|jpg|jpeg|gif|webp)$/i.test(file.name);
 
-  if (isPdf) {
-    // iframe เรนเดอร์ PDF ด้วย native viewer ของเบราว์เซอร์ — ตั้ง toolbar=0 ซ่อนปุ่มดาวน์โหลด
-    return (
-      <iframe
-        src={`${url}#toolbar=0&navpanes=0`}
-        className="flex-1 w-full h-full rounded-lg border-0 bg-card"
-        title={file.name}
-      />
-    );
-  }
+  if (isPdf) return <PdfPages url={url} name={file.name} />;
   if (isImage) {
     return (
       <div className="flex-1 flex items-center justify-center overflow-auto bg-card rounded-lg">
@@ -172,7 +164,8 @@ function MarkdownFileViewer({ file }: { file: MeetingFile }) {
 // ==========================================
 export function DocumentContent({ file }: { file: MeetingFile }) {
   const isMarkdown = file.mimeType === "text/markdown" || file.name.endsWith(".md");
-  return isMarkdown ? <MarkdownFileViewer file={file} /> : <RealDocumentViewer file={file} />;
+  // key — host เปลี่ยนเอกสารที่แชร์ต้องเริ่มโหลดใหม่ ไม่งั้นเอา URL ของไฟล์เก่าไปเปิดเป็นชนิดของไฟล์ใหม่
+  return isMarkdown ? <MarkdownFileViewer file={file} /> : <RealDocumentViewer key={file.storageKey} file={file} />;
 }
 
 // ==========================================
@@ -239,17 +232,11 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
   // เบลอเนื้อหาเมื่อสลับหน้าต่าง — กันคนถ่ายจอจากด้านหลัง / กด Alt+PrtSc ขณะไม่ได้จ้องอยู่
   const [windowActive, setWindowActive] = useState(true);
   useEffect(() => {
-    // แตะใน PDF (iframe) ก็ยิง blur ทั้งที่ยังอยู่หน้าเดิม — ถาม hasFocus ซึ่งนับ iframe ข้างในด้วย
     const sync = () => setWindowActive(document.visibilityState === "visible" && document.hasFocus());
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("blur", sync);
     window.addEventListener("focus", sync);
-    // พอโฟกัสอยู่ใน iframe แล้ว การสลับหน้าต่างไม่ยิง event ที่หน้านี้ จึงต้องถามเป็นระยะ
-    const id = setInterval(() => {
-      if (document.activeElement?.tagName === "IFRAME") sync();
-    }, 500);
     return () => {
-      clearInterval(id);
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("blur", sync);
       window.removeEventListener("focus", sync);
@@ -315,7 +302,7 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
           </div>
           {/* Watermark ทับด้านบนสุด (z-10) — screenshot จะติดลายน้ำนี้ไปด้วย */}
           <DocumentWatermark viewerName={viewerName ?? "ผู้ชม"} intervalMs={cfg.watermarkInterval} />
-          {/* Overlay เมื่อหน้าต่างไม่ active (z-20) — ครอบทั้ง iframe + เนื้อหาทุกชนิด */}
+          {/* Overlay เมื่อหน้าต่างไม่ active (z-20) — ครอบเนื้อหาทุกชนิด */}
           {!windowActive && (
             <div className="absolute inset-0 z-20 bg-background/90 backdrop-blur-md flex items-center justify-center">
               <div className="text-center">
