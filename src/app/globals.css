@@ -61,6 +61,9 @@
   --color-stage: var(--stage);
   --color-stage-surface: var(--stage-surface);
   --color-stage-raised: var(--stage-raised);
+  --color-stage-speaking: var(--stage-speaking);
+  --color-stage-off: var(--stage-off);
+  --color-stage-hand: var(--stage-hand);
   --color-brand-zego: var(--brand-zego);
   --color-brand-teams: var(--brand-teams);
   --color-brand-zoom: var(--brand-zoom);
@@ -132,6 +135,10 @@
   --stage: #0a0f1e;
   --stage-surface: #0c1225;
   --stage-raised: #141b30;
+  /* สถานะบนพื้นมืดของห้องประชุม — สว่างกว่า success/destructive/warning ที่ออกแบบไว้สำหรับพื้นขาว */
+  --stage-speaking: #23d959;
+  --stage-off: #ff6b5e;
+  --stage-hand: #ffc53d;
   /* สีแบรนด์ของผู้ให้บริการประชุมภายนอก — ใช้กับปุ่ม "เข้าร่วมผ่าน ..." เท่านั้น */
   --brand-zego: #0055ff;
   --brand-teams: #4b53bc;
@@ -149,6 +156,11 @@
   html {
     @apply font-sans;
   }
+}
+
+/* ห้องประชุมมีแถบปุ่มอยู่ล่างสุด — ยกข้อความแจ้งเตือนขึ้นเหนือแถบ ไม่ให้บังปุ่มไมค์กับปุ่มออก */
+body:has([data-live-room]) [data-sonner-toaster] {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
 }
 
 .material-symbols-outlined {

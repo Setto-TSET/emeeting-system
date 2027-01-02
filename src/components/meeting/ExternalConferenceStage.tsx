@@ -38,7 +38,7 @@ export function ExternalConferenceStage({ conference, meetingName }: Props) {
   };
 
   return (
-    <div className="flex-1 min-h-72 rounded-2xl border border-border bg-card flex flex-col items-center justify-center p-6 text-center">
+    <div className="flex-1 rounded-2xl border border-border bg-card flex flex-col items-center justify-center p-6 text-center">
       <div className="h-16 w-16 rounded-2xl bg-muted border border-border flex items-center justify-center mb-4">
         <span className="material-symbols-outlined text-4xl text-foreground">{spec.icon}</span>
       </div>
@@ -114,7 +114,7 @@ export function ExternalConferenceStage({ conference, meetingName }: Props) {
           <span className="material-symbols-outlined text-sm shrink-0 mt-px">info</span>
           <span>
             ภาพและเสียงอยู่ใน {spec.shortLabel} ส่วนระเบียบวาระและเอกสารประกอบการประชุม
-            ให้ดูจากแผงด้านขวาของหน้านี้ได้ตลอดการประชุม
+            กดดูได้จากปุ่มด้านล่างของหน้านี้ตลอดการประชุม
           </span>
         </p>
       </div>
