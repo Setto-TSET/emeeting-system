@@ -227,6 +227,8 @@ type DocumentLightboxProps = {
   viewerName?: string;
   /** ระดับความลับของการประชุม — กำหนดพฤติกรรม watermark และ UI เตือน */
   confidentialityLevel?: ConfidentialityLevel;
+  /** class เพิ่มของกรอบนอก — ห้องประชุมใช้เว้นที่ให้แถบไมค์/กล้อง */
+  className?: string;
 };
 
 const confidentialityConfig: Record<ConfidentialityLevel, { label: string; color: string; watermarkInterval: number }> = {
@@ -235,7 +237,7 @@ const confidentialityConfig: Record<ConfidentialityLevel, { label: string; color
   top_secret: { label: "ลับมาก",      color: "bg-destructive text-destructive-foreground", watermarkInterval: 5_000  },
 };
 
-export function DocumentLightbox({ file, onClose, viewerName, confidentialityLevel = "normal" }: DocumentLightboxProps) {
+export function DocumentLightbox({ file, onClose, viewerName, confidentialityLevel = "normal", className = "" }: DocumentLightboxProps) {
   // เบลอเนื้อหาเมื่อสลับหน้าต่าง — กันคนถ่ายจอจากด้านหลัง / กด Alt+PrtSc ขณะไม่ได้จ้องอยู่
   const [windowActive, setWindowActive] = useState(true);
   useEffect(() => {
@@ -272,11 +274,11 @@ export function DocumentLightbox({ file, onClose, viewerName, confidentialityLev
 
   return (
     <div
-      className="fixed inset-0 z-[2000] bg-foreground/50 backdrop-blur-sm flex items-center justify-center p-4 md:p-8 phone:p-0"
+      className={`fixed inset-0 z-[2000] bg-foreground/50 backdrop-blur-sm flex items-center justify-center p-4 md:p-8 phone:p-0 ${className}`}
       onContextMenu={(e) => e.preventDefault()}
       style={isTopSecret ? { userSelect: "none" } : undefined}
     >
-      <div className="w-full max-w-4xl phone:max-w-none h-[85dvh] phone:h-dvh bg-card border border-border rounded-3xl phone:rounded-none phone:border-0 overflow-hidden flex flex-col shadow-2xl relative">
+      <div className="w-full max-w-4xl phone:max-w-none h-[85dvh] phone:h-dvh max-h-full bg-card border border-border rounded-3xl phone:rounded-none phone:border-0 overflow-hidden flex flex-col shadow-2xl relative">
         {/* แถบความลับ — แสดงเฉพาะ restricted / top_secret */}
         {cfg.label && (
           <div className={`shrink-0 h-7 ${cfg.color} flex items-center justify-center gap-2 text-xs font-bold`}>

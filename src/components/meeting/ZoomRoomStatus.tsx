@@ -19,7 +19,7 @@ export function ZoomRoomStatus({ devices }: { devices: ZoomRoomDevice[] }) {
         </div>
       ))}
       <div className="text-xs text-muted-foreground bg-muted rounded-md px-3 py-2">
-        การเชื่อมต่อ Zoom Room กับ ZegoCloud ต้องใช้ Enterprise Plan — ฟีเจอร์นี้อยู่ระหว่างรอแผนองค์กร
+        การเชื่อมต่อ Zoom Room กับห้องประชุมในเว็บต้องใช้ Enterprise Plan — ฟีเจอร์นี้อยู่ระหว่างรอแผนองค์กร
       </div>
     </div>
   );

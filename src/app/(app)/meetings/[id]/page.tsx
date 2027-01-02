@@ -495,7 +495,7 @@ function MeetingDetail({ meeting }: { meeting: Meeting }) {
         <Link href="/meetings" className="text-xs text-muted-foreground hover:text-primary inline-flex items-center gap-1 mb-2">
           <span className={iconSm}>arrow_back</span> กลับสู่รายการการประชุม
         </Link>
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
               <Badge className={`${meetingStatusColors[meeting.status]} text-caption border`}>{meetingStatusLabels[meeting.status]}</Badge>
