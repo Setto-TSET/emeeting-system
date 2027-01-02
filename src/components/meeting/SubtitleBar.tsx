@@ -35,7 +35,7 @@ export function SubtitleBar({ latest }: { latest: RoomSignal<"subtitle_text"> | 
   if (lines.length === 0) return null;
 
   return (
-    <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-20 max-w-lg w-full px-4 space-y-1 pointer-events-none">
+    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-lg w-full px-4 space-y-1 pointer-events-none">
       {lines.map((l, i) => (
         <p
           key={`${l.at}-${i}`}

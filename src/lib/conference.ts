@@ -88,13 +88,13 @@ export const conferenceProviders: Record<ConferenceProvider, ConferenceProviderS
   },
   zegocloud: {
     id: "zegocloud",
-    label: "ZegoCloud Video (ระบบประชุมในเว็บ)",
-    shortLabel: "ZegoCloud",
+    label: "ห้องประชุมในเว็บ",
+    shortLabel: "ห้องประชุมในเว็บ",
     icon: "videocam",
     brandClass: "bg-brand-zego hover:bg-brand-zego/90",
     launchMode: "sdk",
     hostPatterns: [],
-    joinHint: "เข้าห้องประชุมผ่าน ZegoCloud ภายในหน้านี้",
+    joinHint: "เข้าห้องประชุมได้ภายในหน้านี้",
     canEmbed: true,
   },
   other: {

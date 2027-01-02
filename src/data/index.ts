@@ -407,8 +407,8 @@ export const meetings: Meeting[] = [
   // อัปเดตให้ใช้ห้องประชุม 801 จริงแทนห้องจำลอง A-301 เดิม
   {
     id: "MT-2569-010",
-    name: "การประชุมออนไลน์ทดสอบ ZegoCloud ครั้งที่ 1/2569",
-    shortName: "ZegoCloud Test 1/69",
+    name: "การประชุมออนไลน์ทดสอบ ครั้งที่ 1/2569",
+    shortName: "ทดสอบออนไลน์ 1/69",
     type: "การประชุมทดสอบ",
     committeeId: "COM-03",
     committee: "คณะทำงานพัฒนา e-Office",
@@ -438,7 +438,7 @@ export const meetings: Meeting[] = [
     allowGuestJoin: true,
     files: [],
     agenda: [
-      { id: "AZ-1", no: "1", title: "ทดสอบระบบ ZegoCloud", comments: [] },
+      { id: "AZ-1", no: "1", title: "ทดสอบระบบวิดีโอ", comments: [] },
       { id: "AZ-2", no: "2", title: "ทดสอบการเชื่อมต่อ Zoom Room", comments: [] },
     ],
     secretGroups: [],

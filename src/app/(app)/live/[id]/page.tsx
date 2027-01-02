@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { useMeetings } from "@/context/MeetingContext";
 import { useCurrentUser } from "@/context/UserContext";
@@ -16,6 +16,7 @@ import { HandRaiseList } from "@/components/meeting/HandRaiseList";
 import { DocumentContent, DocumentLightbox, DocumentWatermark } from "@/components/meeting/DocumentPreview";
 import { ExternalConferenceStage } from "@/components/meeting/ExternalConferenceStage";
 import { ZegoCloudEmbedStage } from "@/components/meeting/ZegoCloudEmbedStage";
+import { LeaveControl, ToolbarButton } from "@/components/meeting/RoomToolbar";
 import { SubtitleBar } from "@/components/meeting/SubtitleBar";
 import { VotePanel } from "@/components/meeting/VotePanel";
 import { ConfidentialityGate } from "@/components/meeting/ConfidentialityGate";
@@ -31,6 +32,16 @@ import { getHomeRoute } from "@/lib/access";
 import { MeetingParticipant, MeetingFile, canViewFile } from "@/data";
 
 type RoomState = RoomSignal<"room_state">["payload"];
+
+// แผงด้านข้าง — เปิดปิดจากแถบปุ่มล่าง เรียงลำดับแบบ Zoom แล้วต่อด้วยของที่ E-Meeting มีเพิ่ม
+const PANELS = [
+  { id: "people", label: "ผู้เข้าร่วม", icon: "group" },
+  { id: "chat", label: "แชท", icon: "chat" },
+  { id: "agenda", label: "วาระ", icon: "format_list_numbered" },
+  { id: "files", label: "เอกสาร", icon: "description" },
+  { id: "vote", label: "โหวต", icon: "how_to_vote" },
+] as const;
+type PanelId = (typeof PANELS)[number]["id"];
 
 export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -59,7 +70,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
   // ฟังก์ชันหยุดจับเสียงที่ startCapture คืนมา — เก็บไว้เพื่อปิดไมค์ตอนกดปิดซับหรือออกจากห้อง
   const stopCaptureRef = useRef<(() => void) | null>(null);
   const startingCaptureRef = useRef(false);
-  const [activeTab, setActiveTab] = useState("agenda");
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [seenChatCount, setSeenChatCount] = useState(0);
+  const [speakerView, setSpeakerView] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  // ช่องบนแถบปุ่มที่เวทีวิดีโอวาดปุ่มไมค์/กล้องลงไป
+  const [mediaSlot, setMediaSlot] = useState<HTMLDivElement | null>(null);
   const [chatInput, setChatInput] = useState("");
   // คนที่ต่อห้องอยู่จริงตามที่ server ประกาศ — ใช้แทน participant.present ที่ต้องเขียนลงการประชุม
   const [connectedUserIds, setConnectedUserIds] = useState<string[]>([]);
@@ -151,6 +167,16 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
     };
   }, []);
 
+  // กด Esc หรือปุ่มย้อนกลับก็ออกจากเต็มจอได้ จึงอ่านสถานะจากเบราว์เซอร์ ไม่จำเอง
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      if (document.fullscreenElement) void document.exitFullscreen();
+    };
+  }, []);
+
   const meetingId = meeting?.id;
   const isHost = meeting ? can(currentUser, "meeting.host", meeting) : false;
 
@@ -234,7 +260,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
       <ConfidentialityGate
         meetingId={meeting.id}
         meetingName={meeting.name}
-        onAccepted={() => setConsented(true)}
+        onAccepted={() => {
+          setConsented(true);
+          setSeenChatCount(meeting.chatMessages?.length ?? 0);
+          // จอใหญ่เปิดวาระไว้ให้เลย มือถือให้วิดีโอเต็มจอก่อน (เงื่อนไขตรงข้ามกับ variant phone ใน globals.css)
+          if (window.matchMedia?.("(min-width: 48rem) and (min-height: 32rem)").matches) setPanel("agenda");
+        }}
         onCancel={() => {
           if (isGuest) {
             signOut();
@@ -261,6 +292,27 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
 
   const isOnline = (userId: string | null) => (userId ? connectedUserIds.includes(userId) : false);
   const onlineCount = new Set([currentUser.id, ...connectedUserIds]).size;
+
+  const chatCount = meeting.chatMessages?.length ?? 0;
+  if (panel === "chat" && seenChatCount !== chatCount) setSeenChatCount(chatCount);
+  const unreadChat = Math.max(0, chatCount - seenChatCount);
+
+  const canEnd = isManager && meeting.status === "in_progress";
+  const canSwitchView = isEmbedConference && !sharedFile;
+  const viewLabel = speakerView ? "มุมมองแกลเลอรี" : "มุมมองผู้พูด";
+  const viewIcon = speakerView ? "grid_view" : "person_play";
+  const fullscreenLabel = isFullscreen ? "ออกจากเต็มจอ" : "เต็มจอ";
+  const fullscreenIcon = isFullscreen ? "fullscreen_exit" : "fullscreen";
+  const toggleFullscreen = () =>
+    void (isFullscreen ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {
+      toast.error("เบราว์เซอร์นี้ไม่ยอมให้เปิดเต็มจอ");
+    });
+
+  // เอกสารที่เปิดอ่านเต็มจอบังแผงอยู่ — กดปุ่มแผงแล้วต้องเห็นแผงนั้นเสมอ
+  const togglePanel = (next: PanelId) => {
+    setPanel(viewingFile || panel !== next ? next : null);
+    setViewingFile(null);
+  };
 
   // แชทผ่าน WebSocket — server เติมชื่อผู้ส่งและเวลาเอง บันทึกลงการประชุม แล้วกระจายให้ทุกคน
   const handleSendChat = (e: React.FormEvent) => {
@@ -370,63 +422,40 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
       onRoomState={handleRoomState}
       onConnectionFailed={setConnectionFailed}
     />
-    <div className="fixed inset-0 bg-background text-foreground flex flex-col font-sans overflow-hidden z-[1000] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    {/* z-50 เท่ากับเมนูและหน้าต่างที่ลอยอยู่ท้าย body ซึ่งมาทีหลังจึงทับห้องได้ — ถ้าสูงกว่านี้เมนูกับหน้าต่างสร้างโหวตจะไปอยู่หลังห้อง */}
+    <div data-live-room className="fixed inset-0 bg-stage text-white flex flex-col font-sans overflow-hidden z-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Top Header */}
-      <header className="h-14 bg-card border-b border-border px-4 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-7 w-7 rounded bg-primary flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-primary-foreground text-base">videocam</span>
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold truncate text-foreground">{meeting.name}</h2>
-            <div className="flex items-center gap-2 text-tiny text-muted-foreground mt-0.5 min-w-0">
-              <span className="truncate">{meeting.location}</span>
-              <span>•</span>
-              <span className="flex items-center text-destructive font-semibold gap-1 shrink-0">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-destructive animate-ping motion-reduce:animate-none"></span>
-                LIVE {onlineCount} คนในสาย
-              </span>
-            </div>
-          </div>
-        </div>
+      <header className="h-12 phone:h-11 px-4 phone:px-3 flex items-center justify-between gap-3 shrink-0">
+        <h1 className="text-sm font-semibold truncate min-w-0">{meeting.name}</h1>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           {activeAgendaTitle && (
-            <div className="hidden md:flex items-center gap-1.5 bg-primary/10 border border-primary/40 px-3 py-1 rounded-full">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary animate-pulse"></span>
-              <span className="text-tiny text-primary font-semibold truncate max-w-60">
-                หัวข้อกำลังพูดคุย: {activeAgendaTitle}
-              </span>
-            </div>
+            <p className="hidden lg:block phone:hidden max-w-80 truncate rounded-full bg-white/10 px-3 py-1 text-caption">
+              กำลังพูดคุย: {activeAgendaTitle}
+            </p>
           )}
-
-          {isManager && meeting.status === "in_progress" && (
-            <Button
-              size="sm"
-              onClick={() => void handleEndMeeting()}
-              className="h-8 font-semibold bg-warning hover:bg-warning/90 text-warning-foreground rounded-lg px-3"
-              title="จบการประชุมสำหรับทุกคน"
-              aria-label="จบการประชุมสำหรับทุกคน"
-            >
-              <span className="material-symbols-outlined text-base sm:mr-1">stop_circle</span>
-              <span className="hidden sm:inline">จบการประชุมเลย</span>
-            </Button>
+          {canSwitchView && (
+            <ToolbarButton
+              icon={viewIcon}
+              label={viewLabel}
+              onClick={() => setSpeakerView(!speakerView)}
+              className="h-9 flex-row gap-1.5 px-2.5 phone:hidden"
+            />
           )}
-
-          <Button
-            size="sm"
-            onClick={leaveRoom}
-            className="h-8 font-semibold bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-lg px-3"
-            aria-label="ออกจากห้องประชุม"
-          >
-            <span className="material-symbols-outlined text-base sm:mr-1">logout</span>
-            <span className="hidden sm:inline">ออกจากห้องประชุม</span>
-          </Button>
+          {document.fullscreenEnabled && (
+            <ToolbarButton
+              icon={fullscreenIcon}
+              label={fullscreenLabel}
+              onClick={toggleFullscreen}
+              className="h-9 flex-row gap-1.5 px-2.5 phone:hidden"
+            />
+          )}
+          <LeaveControl canEnd={canEnd} onLeave={leaveRoom} onEnd={() => void handleEndMeeting()} className="hidden phone:block" />
         </div>
       </header>
 
       {connectionFailed && (
-        <div role="alert" className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+        <div role="alert" className="shrink-0 bg-destructive px-4 py-2 text-xs text-white">
           เชื่อมต่อห้องประชุมไม่ได้ — ยกมือ โหวต แชท และคำบรรยายจะยังไม่ทำงาน
           ลองออกแล้วเข้าห้องใหม่ หรือเข้าสู่ระบบอีกครั้งถ้าเซสชันหมดอายุ
         </div>
@@ -436,11 +465,11 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
       <div className="flex-1 flex flex-col md:flex-row max-md:landscape:flex-row overflow-hidden min-h-0 relative">
 
         {/* Left Side: Video Grid & Shared Presentation */}
-        <div className="flex-1 flex flex-col p-2 md:p-4 phone:p-2 space-y-4 phone:space-y-2 overflow-y-auto relative min-h-0 min-w-0">
+        <div className="flex-1 flex flex-col p-2 pt-0 phone:p-1 phone:pt-0 gap-2 phone:gap-1 overflow-y-auto relative min-h-0 min-w-0">
 
           {/* เอกสารที่แชร์ได้พื้นที่หลัก เวทีวิดีโอย่อลงมาอยู่ข้างใต้ */}
           {sharedFile && (
-            <div className="flex-1 min-h-72 phone:min-h-36 border border-border rounded-2xl bg-card overflow-hidden flex flex-col relative">
+            <div className="flex-1 min-h-72 phone:min-h-32 rounded-lg bg-card text-foreground overflow-hidden flex flex-col relative">
               <div className="bg-muted px-4 py-2 phone:py-0 phone:pr-1 border-b border-border flex items-center gap-1 text-xs shrink-0">
                 <span className="text-muted-foreground flex flex-1 items-center gap-1 min-w-0">
                   <span className="material-symbols-outlined text-base text-primary">present_to_all</span>
@@ -480,6 +509,9 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
           {isEmbedConference ? (
             <ZegoCloudEmbedStage
               compact={Boolean(sharedFile)}
+              speakerView={speakerView}
+              raisedUserIds={raisedHands.map((h) => h.userId)}
+              controlsSlot={mediaSlot}
               meeting={meeting}
               isHost={isManager}
               credential={videoCredential}
@@ -491,71 +523,31 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
           ) : sharedFile ? null : isExternalConference ? (
             <ExternalConferenceStage conference={conference} meetingName={meeting.name} />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground text-sm gap-2 border border-dashed border-border rounded-2xl">
+            <div className="flex-1 flex flex-col items-center justify-center text-white/60 text-sm gap-2">
               <span className="material-symbols-outlined text-4xl">videocam_off</span>
               <p>ไม่สามารถระบุช่องทางวิดีโอของการประชุมนี้ได้</p>
             </div>
           )}
 
-          {/* แถบควบคุมฟีเจอร์ห้องประชุม — ยกมือ/คำบรรยาย ใช้ได้ทุกโหมด ไม่ผูกกับ engine วิดีโอ
-              sticky: เอกสารที่แชร์หรือเวทีภายนอกสูงเกินจอเตี้ย ๆ ได้ ปุ่มต้องยังอยู่ในจอ */}
-          <div className="sticky bottom-0 z-10 h-16 phone:h-12 bg-card border border-border rounded-2xl items-center justify-center gap-2 sm:gap-4 px-4 shrink-0 shadow-lg flex">
-            <Button
-              onClick={() => toggleMyHand(!handRaised)}
-              size="icon"
-              className={`rounded-xl h-10 w-10 border transition-all ${
-                handRaised
-                  ? "bg-warning/10 border-warning/30 text-warning hover:bg-warning/15"
-                  : "bg-secondary border-border text-foreground hover:bg-secondary/80"
-              }`}
-              title={handRaised ? "ลดมือ" : "ยกมือ"}
-              aria-label={handRaised ? "ลดมือ" : "ยกมือ"}
-              aria-pressed={handRaised}
-            >
-              <span className="material-symbols-outlined text-xl">{handRaised ? "pan_tool" : "pan_tool_alt"}</span>
-            </Button>
-
-            <Button
-              onClick={() => void handleToggleSubtitle()}
-              size="icon"
-              className={`rounded-xl h-10 w-10 border transition-all ${
-                subtitleOn
-                  ? "bg-primary/10 border-primary/40 text-primary hover:bg-primary/20"
-                  : "bg-secondary border-border text-foreground hover:bg-secondary/80"
-              }`}
-              title="คำบรรยายสด"
-              aria-label={subtitleOn ? "ปิดคำบรรยายสด" : "เปิดคำบรรยายสด"}
-              aria-pressed={subtitleOn}
-            >
-              <span className="material-symbols-outlined text-xl">closed_caption</span>
-            </Button>
-          </div>
-
           <SubtitleBar latest={latestSubtitle} />
         </div>
 
-        {/* Right Side: Tab Drawers for Agenda, Files, Chat, and Participants */}
-        <div className={`w-full max-md:landscape:w-2/5 md:w-80 lg:w-96 ${sharedFile ? "h-1/3" : "h-[45%]"} max-md:landscape:h-auto md:h-auto bg-card border-t max-md:landscape:border-t-0 max-md:landscape:border-l md:border-t-0 md:border-l border-border flex flex-col shrink-0 min-h-0`}>
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
-            <div className="px-3 pt-3 border-b border-border bg-muted flex shrink-0">
-              <TabsList className="bg-muted border border-border p-0.5 rounded-lg flex-1 h-9 w-full">
-                <TabsTrigger value="agenda" className="text-xs data-[state=active]:bg-secondary rounded-md py-1.5 flex-1">วาระ</TabsTrigger>
-                <TabsTrigger value="files" className="text-xs data-[state=active]:bg-secondary rounded-md py-1.5 flex-1">เอกสาร</TabsTrigger>
-                <TabsTrigger value="chat" className="text-xs data-[state=active]:bg-secondary rounded-md py-1.5 flex-1">แชท</TabsTrigger>
-                <TabsTrigger value="people" className="text-xs data-[state=active]:bg-secondary rounded-md py-1.5 flex-1">ผู้ร่วม</TabsTrigger>
-                <TabsTrigger value="vote" className="text-xs data-[state=active]:bg-secondary rounded-md py-1.5 flex-1">โหวต</TabsTrigger>
-              </TabsList>
+        {/* แผงด้านข้าง — ปิดอยู่ไม่ต้องวาด วิดีโอได้พื้นที่ทั้งหมด */}
+        {panel && (
+          <aside className={`w-full max-md:landscape:w-2/5 md:w-80 lg:w-96 ${sharedFile ? "h-2/5" : "h-1/2"} max-md:landscape:h-auto md:h-auto bg-card text-foreground max-md:rounded-t-xl max-md:landscape:rounded-none md:rounded-tl-lg overflow-hidden flex flex-col shrink-0 min-h-0`}>
+            <div className="h-11 pl-4 pr-1 border-b border-border flex items-center justify-between shrink-0">
+              <h3 className="text-sm font-semibold">
+                {PANELS.find((p) => p.id === panel)!.label}
+                {panel === "people" && ` (ออนไลน์ ${onlineCount} คน)`}
+              </h3>
+              <Button size="icon" variant="ghost" className="size-11" onClick={() => setPanel(null)} aria-label="ปิดแผง">
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
+              </Button>
             </div>
 
             {/* AGENDA */}
-            <TabsContent value="agenda" className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 mt-0">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">ระเบียบวาระการประชุม</h3>
-                {isManager && (
-                  <Badge className="bg-muted border border-border text-info text-micro py-0 px-2">สิทธิ์โฮสต์</Badge>
-                )}
-              </div>
-
+            {panel === "agenda" && (
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
               {meeting.agenda.length === 0 ? (
                 <div className="text-center py-10 text-muted-foreground text-xs">ไม่มีวาระการประชุม</div>
               ) : (
@@ -605,12 +597,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                   })}
                 </div>
               )}
-            </TabsContent>
+            </div>
+            )}
 
             {/* DOCUMENTS */}
-            <TabsContent value="files" className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 mt-0">
-              <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">เอกสารประกอบการประชุม</h3>
-
+            {panel === "files" && (
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
               {visibleFiles.length === 0 ? (
                 <div className="text-center py-10 text-muted-foreground text-xs">ไม่มีไฟล์เอกสารแนบ</div>
               ) : (
@@ -679,10 +671,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                   })}
                 </div>
               )}
-            </TabsContent>
+            </div>
+            )}
 
             {/* CHAT */}
-            <TabsContent value="chat" className="flex-1 flex flex-col min-h-0 mt-0 bg-muted/40">
+            {panel === "chat" && (
+            <div className="flex-1 flex flex-col min-h-0 bg-muted/40">
               <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
                 {(meeting.chatMessages ?? []).length === 0 ? (
                   <div className="text-center py-10 text-xs text-muted-foreground">
@@ -723,17 +717,12 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                 />
                 <Button type="submit" className="shrink-0">ส่ง</Button>
               </form>
-            </TabsContent>
+            </div>
+            )}
 
             {/* PEOPLE */}
-            <TabsContent value="people" className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 mt-0">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">รายชื่อผู้เข้าร่วมประชุม</h3>
-                <Badge className="bg-card border border-border text-muted-foreground text-micro py-0 px-2">
-                  ออนไลน์ {onlineCount} คน
-                </Badge>
-              </div>
-
+            {panel === "people" && (
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
               <HandRaiseList raised={raisedHands} isHost={isManager} onLower={lowerOther} />
 
               <div className="space-y-2">
@@ -748,7 +737,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {handRaised && <span className="material-symbols-outlined text-warning text-sm animate-bounce">pan_tool</span>}
+                    {handRaised && <span className="material-symbols-outlined text-warning text-sm animate-bounce">back_hand</span>}
                     <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse"></span>
                     <span className="text-micro text-muted-foreground">ออนไลน์</span>
                   </div>
@@ -779,7 +768,7 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          {raised && <span className="material-symbols-outlined text-warning text-sm animate-bounce">pan_tool</span>}
+                          {raised && <span className="material-symbols-outlined text-warning text-sm animate-bounce">back_hand</span>}
                           <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-success" : "bg-muted-foreground/40"}`}></span>
                           <span className="text-micro text-muted-foreground">{online ? "ออนไลน์" : "ออฟไลน์"}</span>
                         </div>
@@ -787,28 +776,98 @@ export default function LiveMeetingRoomPage({ params }: { params: Promise<{ id: 
                     );
                   })}
               </div>
-            </TabsContent>
+            </div>
+            )}
 
-            <TabsContent value="vote" className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 mt-0">
+            {panel === "vote" && (
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
               <VotePanel
                 meetingId={meeting.id}
                 canManage={can(currentUser, "meeting.manageVoting", meeting)}
                 voteRefreshToken={voteRefreshToken}
               />
-            </TabsContent>
-          </Tabs>
-        </div>
+            </div>
+            )}
+          </aside>
+        )}
       </div>
+
+      {/* แถบปุ่มล่าง — อยู่เหนือเอกสารที่เปิดอ่านเต็มจอ (z-2000) จะได้ปิดไมค์ได้โดยไม่ต้องปิดเอกสาร */}
+      <footer className="relative z-[2001] bg-stage shrink-0 flex items-center justify-between gap-2 phone:gap-0 px-3 py-1 phone:px-1">
+        {/* ช่องนี้ว่างเมื่อประชุมผ่านแอปภายนอก — ไมค์กับกล้องอยู่ในแอปนั้น */}
+        <div ref={setMediaSlot} className="flex phone:flex-2 empty:phone:hidden" />
+
+        <div className="flex phone:flex-3">
+          {PANELS.map((p) => (
+            <ToolbarButton
+              key={p.id}
+              icon={p.icon}
+              label={p.label}
+              count={p.id === "people" ? onlineCount : undefined}
+              badge={p.id === "chat" ? unreadChat : 0}
+              aria-pressed={panel === p.id && !viewingFile}
+              onClick={() => togglePanel(p.id)}
+              className={p.id === "chat" ? undefined : "phone:hidden"}
+            />
+          ))}
+          <ToolbarButton
+            icon="back_hand"
+            label={handRaised ? "ลดมือ" : "ยกมือ"}
+            aria-pressed={handRaised}
+            onClick={() => toggleMyHand(!handRaised)}
+            className={handRaised ? "text-stage-hand" : undefined}
+          />
+          <ToolbarButton
+            icon="closed_caption"
+            label="คำบรรยาย"
+            aria-pressed={subtitleOn}
+            onClick={() => void handleToggleSubtitle()}
+            className="phone:hidden"
+          />
+
+          {/* มือถือที่ไม่พอ — ปุ่มที่ใช้ไม่บ่อยอยู่ในเมนูนี้ */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <ToolbarButton icon="more_horiz" label="เพิ่มเติม" className="hidden phone:flex" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-56">
+              {PANELS.filter((p) => p.id !== "chat").map((p) => (
+                <MoreItem key={p.id} icon={p.icon} label={p.label} onSelect={() => togglePanel(p.id)} />
+              ))}
+              <MoreItem
+                icon="closed_caption"
+                label={subtitleOn ? "ปิดคำบรรยาย" : "คำบรรยาย"}
+                onSelect={() => void handleToggleSubtitle()}
+              />
+              {canSwitchView && <MoreItem icon={viewIcon} label={viewLabel} onSelect={() => setSpeakerView(!speakerView)} />}
+              {document.fullscreenEnabled && <MoreItem icon={fullscreenIcon} label={fullscreenLabel} onSelect={toggleFullscreen} />}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <LeaveControl canEnd={canEnd} onLeave={leaveRoom} onEnd={() => void handleEndMeeting()} className="phone:hidden" />
+      </footer>
 
       {viewingFile && (
         <DocumentLightbox
           file={viewingFile}
           onClose={() => setViewingFile(null)}
+          // เว้นขอบล่างเท่าแถบปุ่มที่ลอยทับอยู่
+          className="pb-20 md:pb-20 phone:pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
           viewerName={currentUser.name}
           confidentialityLevel={meeting.confidentialityLevel ?? "normal"}
         />
       )}
     </div>
     </RoomSignalingProvider>
+  );
+}
+
+function MoreItem({ icon, label, onSelect }: { icon: string; label: string; onSelect: () => void }) {
+  return (
+    <DropdownMenuItem className="min-h-11 gap-3" onSelect={onSelect}>
+      <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
+      {label}
+    </DropdownMenuItem>
   );
 }

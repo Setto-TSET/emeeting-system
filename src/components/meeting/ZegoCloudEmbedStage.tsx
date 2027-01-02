@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { createPortal } from "react-dom";
+import { ToolbarButton } from "@/components/meeting/RoomToolbar";
 import type { Meeting } from "@/data";
 import type { EmbeddedSession, VideoTile } from "@/services/video/types";
 
@@ -19,10 +19,45 @@ type Props = {
   displayName: string;
   /** ย่อเหลือแถบเดียว ให้ที่กับเอกสารที่กำลังแชร์ — ห้ามถอดเวทีออกแทน เพราะ unmount คือออกจากห้อง */
   compact?: boolean;
+  /** ขยายคนที่กำลังพูด คนอื่นเป็นแถวเล็กด้านบน — ไม่ระบุ = เห็นทุกคนเท่ากัน (แกลเลอรี) */
+  speakerView?: boolean;
+  /** user ID ของคนที่ยกมืออยู่ — แสดงมือบนช่องภาพของคนนั้น */
+  raisedUserIds?: string[];
+  /** ช่องบนแถบปุ่มของหน้าห้อง ที่ให้วาดปุ่มไมค์/กล้องลงไป — สถานะจริงอยู่กับ engine ในเวทีนี้ */
+  controlsSlot: HTMLElement | null;
 };
 
 /** ระดับเสียงที่ถือว่า "กำลังพูด" — ตามคู่มือ Zego คนพูดปกติจะเกิน 10 */
 const SPEAKING_THRESHOLD = 10;
+
+/** จำนวนคอลัมน์ที่ทำให้ภาพ 16:9 ใหญ่ที่สุด ในเวทีที่มีสัดส่วนกว้าง/สูงเท่ากับ aspect */
+export function bestColumns(count: number, aspect: number): number {
+  let best = 1;
+  let bestWidth = 0;
+  for (let cols = 1; cols <= count; cols++) {
+    const width = Math.min(aspect / cols, 16 / 9 / Math.ceil(count / cols));
+    if (width > bestWidth) {
+      best = cols;
+      bestWidth = width;
+    }
+  }
+  return best;
+}
+
+/** คนที่ได้ภาพใหญ่ในมุมมองผู้พูด — คนเดิมอยู่ต่อจนกว่าจะเงียบ ภาพจะได้ไม่สลับไปมาเวลาพูดแทรกกัน */
+export function pickSpeaker(
+  current: string | null,
+  tiles: Pick<VideoTile, "id" | "isLocal">[],
+  levels: Record<string, number>
+): string | null {
+  const others = tiles.filter((t) => !t.isLocal);
+  const speaking = others
+    .filter((t) => (levels[t.id] ?? 0) > SPEAKING_THRESHOLD)
+    .sort((a, b) => levels[b.id] - levels[a.id]);
+  const stillHere = others.find((t) => t.id === current);
+  if (stillHere && (speaking.length === 0 || speaking.includes(stillHere))) return stillHere.id;
+  return (speaking[0] ?? others[0] ?? tiles[0])?.id ?? null;
+}
 
 export function ZegoCloudEmbedStage({
   meeting,
@@ -33,6 +68,9 @@ export function ZegoCloudEmbedStage({
   userId,
   displayName,
   compact = false,
+  speakerView = false,
+  raisedUserIds = [],
+  controlsSlot,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<EmbeddedSession | null>(null);
@@ -41,20 +79,17 @@ export function ZegoCloudEmbedStage({
   const [soundLevels, setSoundLevels] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [speakerId, setSpeakerId] = useState<string | null>(null);
+  const [stageAspect, setStageAspect] = useState(16 / 9);
 
-  useEffect(() => {
-    const t = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(t);
+  // วัดขอบนอก (offset*) ไม่ใช่พื้นที่เนื้อหา — แถบเลื่อนที่โผล่มาจะได้ไม่ทำให้จำนวนคอลัมน์สลับไปมา
+  const measureStage = useCallback((el: HTMLDivElement) => {
+    const observer = new ResizeObserver(() => {
+      if (el.offsetHeight > 0) setStageAspect(el.offsetWidth / el.offsetHeight);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
-  const mm = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
-  const ss = String(elapsedSec % 60).padStart(2, "0");
-
-  const handleLeave = () => {
-    sessionRef.current?.dispose();
-    sessionRef.current = null;
-    onLeave();
-  };
 
   // ── เข้าห้องจริงเมื่อมี credential ──
   useEffect(() => {
@@ -108,50 +143,28 @@ export function ZegoCloudEmbedStage({
   const toggleCamera = () => sessionRef.current?.setCameraEnabled?.(!cameraOn);
 
   const live = Boolean(credential) && tiles.length > 0;
-  const statusLabel = connecting ? "กำลังเชื่อมต่อ…" : live ? `ในห้อง ${tiles.length} คน` : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ";
+  const statusLabel = connecting ? "กำลังเชื่อมต่อ…" : credential ? "เชื่อมต่อแล้ว" : "เชื่อมต่อไม่สำเร็จ";
+
+  // ปรับระหว่าง render แทนใน effect (แบบเดียวกับ SubtitleBar) — ใส่ค่าเดิมกลับเข้าไปได้ค่าเดิม จึงไม่วน
+  const nextSpeaker = pickSpeaker(speakerId, tiles, soundLevels);
+  if (nextSpeaker !== speakerId) setSpeakerId(nextSpeaker);
+  const mainId = speakerView && !compact && tiles.length > 1 ? nextSpeaker : null;
 
   return (
-    <div
-      className={`rounded-2xl overflow-hidden border border-border bg-stage text-white flex shadow-xl relative ${
-        compact ? "shrink-0 flex-wrap items-center" : "flex-1 min-h-48 flex-col"
-      }`}
-    >
+    <div className={`scheme-dark overflow-hidden flex flex-col ${compact ? "shrink-0" : "flex-1 min-h-32"}`}>
       {/* จุดยึดของ engine — ตัว engine ไม่วาดอะไรลงไป แต่ต้องมี element จริงให้ mount */}
       <div ref={containerRef} className="hidden" aria-hidden />
 
-      {/* Header แบรนด์ ZegoCloud */}
-      <div className={`${compact ? "hidden" : "flex"} h-11 phone:h-9 phone:landscape:hidden px-4 items-center justify-between border-b border-white/10 bg-brand-zego/10 shrink-0`}>
-        <div className="flex items-center gap-2">
-          <div className="h-6 w-6 rounded-full bg-brand-zego flex items-center justify-center">
-            <span className="material-symbols-outlined text-white text-base">videocam</span>
-          </div>
-          <span className="text-sm font-semibold">ZegoCloud Video</span>
-          <Badge
-            className={
-              credential
-                ? "bg-white/10 text-white/80 border-white/20 text-tiny"
-                : "bg-destructive/20 text-destructive/70 border-destructive/60 text-tiny"
-            }
-          >
-            {statusLabel}
-          </Badge>
-        </div>
-        <div className="flex items-center gap-3 text-caption text-white/70">
-          <span className="phone:hidden">ห้อง: {meeting.conferenceRoomKey?.slice(0, 20) ?? meeting.id}</span>
-          <span>{mm}:{ss}</span>
-        </div>
-      </div>
-
       {/* แถบแจ้งปัญหา — ไม่มี credential หรือ engine พัง */}
       {(error || (!credential && credentialError)) && (
-        <div role="alert" className={`w-full px-4 py-2 bg-warning/15 border-b border-warning/30 text-caption text-white/90 flex items-start gap-2 shrink-0 ${compact ? "phone:landscape:hidden" : ""}`}>
+        <div role="alert" className={`w-full px-4 py-2 rounded-lg bg-warning/25 text-caption text-white flex items-start gap-2 shrink-0 ${compact ? "phone:landscape:hidden" : ""}`}>
           <span className="material-symbols-outlined text-sm mt-px" aria-hidden="true">warning</span>
           <span className={compact ? "line-clamp-1" : ""}>{error ?? credentialError}</span>
         </div>
       )}
 
       {/* ช่องวิดีโอจริง */}
-      <div className={compact ? "flex-1 min-w-0 p-1.5 overflow-x-auto" : "flex-1 p-3 phone:p-0.5 min-h-0 overflow-y-auto"}>
+      <div ref={measureStage} className={compact ? "min-w-0" : `relative flex-1 min-h-0 ${mainId ? "overflow-hidden" : "overflow-y-auto"}`}>
         {compact && !live ? (
           <p className="px-2 text-caption text-white/60 truncate">{statusLabel}</p>
         ) : !credential ? (
@@ -168,61 +181,70 @@ export function ZegoCloudEmbedStage({
             <p>{connecting ? "กำลังเข้าห้องประชุม…" : "รอผู้เข้าร่วมประชุมคนแรก…"}</p>
           </div>
         ) : (
-          <div className={compact ? "flex gap-1.5" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-[minmax(150px,1fr)]"}>
+          // ทุกแบบใช้กล่องเดียวกัน เปลี่ยนแค่ class — ย้ายช่องไปอยู่กล่องอื่นแล้ว <video> จะถูกสร้างใหม่และภาพกระตุก
+          <div
+            className={
+              compact || mainId
+                ? `flex gap-1.5 overflow-x-auto [justify-content:safe_center] ${mainId ? "[scrollbar-width:none]" : "[scrollbar-width:thin]"}`
+                : "h-full grid gap-1.5 phone:gap-1 auto-rows-[minmax(4rem,1fr)]"
+            }
+            style={compact || mainId ? undefined : { gridTemplateColumns: `repeat(${bestColumns(tiles.length, stageAspect)}, minmax(0, 1fr))` }}
+          >
             {tiles.map((tile) => (
               <TileView
                 key={tile.id}
                 tile={tile}
                 speaking={(soundLevels[tile.id] ?? 0) > SPEAKING_THRESHOLD}
-                compact={compact}
+                handRaised={raisedUserIds.includes(tile.userId)}
+                size={tile.id === mainId ? "main" : compact || mainId ? "small" : "grid"}
               />
             ))}
           </div>
         )}
       </div>
 
-      {/* แถบควบคุม */}
-      <div className={`h-16 phone:h-14 flex items-center justify-center shrink-0 ${compact ? "gap-2 px-2" : "gap-3 px-4 border-t border-white/10 bg-stage-surface"}`}>
-        <ControlButton
-          icon={micOn ? "mic" : "mic_off"}
-          active={micOn}
-          danger={!micOn}
-          onClick={toggleMic}
-          title={micOn ? "ปิดไมค์" : "เปิดไมค์"}
-        />
-        <ControlButton
-          icon={cameraOn ? "videocam" : "videocam_off"}
-          active={cameraOn}
-          danger={!cameraOn}
-          onClick={toggleCamera}
-          title={cameraOn ? "ปิดกล้อง" : "เปิดกล้อง"}
-        />
-        {/* แบบย่อไม่ต้องมีปุ่มออก — แถบบนสุดของหน้ามีอยู่แล้ว */}
-        {!compact && (
+      {controlsSlot &&
+        createPortal(
           <>
-            <div className="w-4" />
-            <Button
-              onClick={handleLeave}
-              className="h-10 px-4 bg-destructive hover:bg-destructive text-white font-semibold"
-            >
-              <span className="material-symbols-outlined text-lg mr-1.5">call_end</span>
-              ออกจากห้อง
-            </Button>
-          </>
+            <ToolbarButton
+              icon={micOn ? "mic" : "mic_off"}
+              label={micOn ? "ปิดไมค์" : "เปิดไมค์"}
+              danger={!micOn}
+              onClick={toggleMic}
+            />
+            <ToolbarButton
+              icon={cameraOn ? "videocam" : "videocam_off"}
+              label={cameraOn ? "ปิดกล้อง" : "เปิดกล้อง"}
+              danger={!cameraOn}
+              onClick={toggleCamera}
+            />
+          </>,
+          controlsSlot
         )}
-      </div>
-
-      {isHost && !compact && (
-        <div className="phone:hidden px-4 py-2 border-t border-white/10 bg-brand-zego/5 text-caption text-white/60">
-          คุณเป็นผู้ควบคุมห้อง — ปิดประชุมได้จากปุ่ม “จบการประชุมเลย” ด้านบน
-        </div>
-      )}
     </div>
   );
 }
 
+const TILE_SIZE = {
+  grid: "",
+  small: "shrink-0 h-20 w-36 2xl:h-28 2xl:w-48 phone:h-11 phone:w-16",
+  // ลอยอยู่ใต้แถวช่องเล็ก — top ต้องเท่ากับความสูงของ small บวกช่องไฟ
+  main: "absolute! inset-x-0 bottom-0 top-[5.375rem] 2xl:top-[7.375rem] phone:top-12",
+};
+
 /** หนึ่งช่องวิดีโอ — ผูก MediaStream เข้ากับ <video> ผ่าน ref ไม่ใช่ attribute */
-function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: boolean; compact: boolean }) {
+function TileView({
+  tile,
+  speaking,
+  handRaised,
+  size,
+}: {
+  tile: VideoTile;
+  speaking: boolean;
+  handRaised: boolean;
+  size: keyof typeof TILE_SIZE;
+}) {
+  const small = size === "small";
   const attachStream = useCallback(
     (el: HTMLVideoElement | null) => {
       if (el && el.srcObject !== tile.stream) el.srcObject = tile.stream;
@@ -233,9 +255,8 @@ function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: bool
   return (
     <div
       title={tile.userName}
-      className={`relative rounded-xl overflow-hidden bg-stage-raised border-2 transition-all ${compact ? "h-11 w-16 shrink-0" : ""} ${
-        speaking ? "border-brand-zego shadow-lg shadow-brand-zego/20" : "border-transparent"
-      }`}
+      data-main-tile={size === "main" ? "" : undefined}
+      className={`relative rounded-lg overflow-hidden bg-stage-raised ${TILE_SIZE[size]}`}
     >
       <video
         ref={attachStream}
@@ -248,60 +269,36 @@ function TileView({ tile, speaking, compact }: { tile: VideoTile; speaking: bool
         }`}
       />
 
+      {/* ปิดกล้องอยู่ เห็นชื่อแทนภาพ — ช่องเล็กบนมือถือใส่ชื่อไม่พอ ใช้ตัวอักษรแรก */}
       {!tile.cameraOn && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className={`rounded-full bg-white/10 flex items-center justify-center font-bold ${compact ? "h-7 w-7 text-sm" : "h-16 w-16 text-2xl"}`}>
-            {(tile.userName.split(" ")[1] ?? tile.userName).charAt(0)}
-          </div>
+        <div className={`absolute inset-0 flex items-center justify-center px-3 text-center font-semibold ${small ? "text-sm" : "text-2xl phone:text-base"}`}>
+          <span className={`line-clamp-2 ${small ? "phone:hidden" : ""}`}>{tile.userName}</span>
+          {small && <span className="hidden phone:inline">{(tile.userName.split(" ")[1] ?? tile.userName).charAt(0)}</span>}
         </div>
       )}
 
-      <div className={`${compact ? "hidden" : "flex"} absolute bottom-2 left-2 right-2 items-center justify-between gap-2 text-caption bg-black/50 backdrop-blur px-2 py-0.5 rounded`}>
+      <div className={`absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-caption ${small ? "phone:hidden" : ""}`}>
+        {!tile.micOn && (
+          <span className="material-symbols-outlined text-sm! text-stage-off" role="img" aria-label="ปิดไมค์อยู่">mic_off</span>
+        )}
         <span className="truncate">
           {tile.userName}
           {tile.isLocal && " (คุณ)"}
         </span>
-        <span className="flex items-center gap-1 shrink-0">
-          {!tile.micOn && (
-            <span className="material-symbols-outlined text-compact text-destructive/80">mic_off</span>
-          )}
-          {speaking && tile.micOn && (
-            <span className="material-symbols-outlined text-compact text-brand-zego">graphic_eq</span>
-          )}
-        </span>
       </div>
-    </div>
-  );
-}
 
-function ControlButton({
-  icon,
-  active,
-  danger,
-  onClick,
-  title,
-}: {
-  icon: string;
-  active: boolean;
-  danger?: boolean;
-  onClick: () => void;
-  title: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      className={`h-11 w-11 rounded-full flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-brand-zego focus-visible:outline-none ${
-        danger
-          ? "bg-destructive/80 hover:bg-destructive text-white"
-          : active
-          ? "bg-white/10 hover:bg-white/20 text-white"
-          : "bg-white/5 hover:bg-white/10 text-white/60"
-      }`}
-    >
-      <span className="material-symbols-outlined text-xl" aria-hidden="true">{icon}</span>
-    </button>
+      {handRaised && (
+        <span
+          role="img"
+          aria-label="ยกมืออยู่"
+          className={`material-symbols-outlined fill absolute top-1 left-1 rounded bg-black/60 p-1 text-stage-hand ${small ? "phone:p-0 phone:text-base!" : ""}`}
+        >
+          back_hand
+        </span>
+      )}
+
+      {/* กรอบคนพูดทับบนภาพ ไม่ใช่ border ของช่อง — ภาพจะได้ไม่ขยับขนาดตอนกรอบขึ้น */}
+      {speaking && tile.micOn && <div aria-hidden className="absolute inset-0 rounded-lg ring-3 ring-inset ring-stage-speaking" />}
+    </div>
   );
 }

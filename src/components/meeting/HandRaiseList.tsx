@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { PanelTopClose } from "lucide-react"; // stand-in "hand" icon per existing lucide set
+import { Hand } from "lucide-react";
 
 export type RaisedHand = { userId: string; userName: string; raisedAt: number };
 
@@ -18,7 +18,7 @@ export function HandRaiseList({ raised, isHost, onLower }: Props) {
   return (
     <div className="border rounded-md p-2 space-y-1 bg-warning/10 ">
       <div className="flex items-center gap-1 text-xs font-medium">
-        <PanelTopClose className="w-3.5 h-3.5" />
+        <Hand className="w-3.5 h-3.5" />
         <span>{sorted.length} คนยกมือ</span>
       </div>
       {sorted.map((h) => (

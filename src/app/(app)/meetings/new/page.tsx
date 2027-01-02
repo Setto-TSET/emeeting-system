@@ -230,7 +230,7 @@ export default function NewMeetingPage() {
                   onChange={e => update("conferenceEngine", e.target.value as typeof form.conferenceEngine)}
                   className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                 >
-                  <option value="zegocloud">ZegoCloud (ประชุมในเว็บ)</option>
+                  <option value="zegocloud">ประชุมในเว็บนี้</option>
                   <option value="external">วางลิงก์ภายนอก (Teams / Zoom / Meet)</option>
                 </select>
               </div>
@@ -259,7 +259,7 @@ export default function NewMeetingPage() {
                 <div className="md:col-span-2">
                   <div className="rounded-lg bg-brand-zego/5 border border-brand-zego/20 px-3 py-2 flex items-center gap-2 text-xs">
                     <span className="material-symbols-outlined text-base text-brand-zego">videocam</span>
-                    <span className="text-muted-foreground">ผู้เข้าร่วมจะประชุมผ่าน ZegoCloud ในหน้าเว็บนี้โดยตรง ไม่ต้องติดตั้งแอป (ต้องอนุญาตให้ใช้ไมค์)</span>
+                    <span className="text-muted-foreground">ผู้เข้าร่วมประชุมในหน้าเว็บนี้โดยตรง ไม่ต้องติดตั้งแอป (ต้องอนุญาตให้ใช้ไมค์)</span>
                   </div>
                 </div>
               )}
